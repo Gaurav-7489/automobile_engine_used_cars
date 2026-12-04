@@ -66,6 +66,9 @@ const statusTone = (s: Check["status"]) => (s === "pass" ? "accent" : s === "war
 export function AdminConsole({ name, email, locked }: { name: string; email: string; locked: boolean }) {
   const router = useRouter();
   const [view, setView] = useState<View>("overview");
+  /** Phone widths: the navigation and account panel sit behind the menu button. */
+  const [menuOpen, setMenuOpen] = useState(false);
+  const choose = (next: View) => { setView(next); setMenuOpen(false); };
   const navHost = useRef<HTMLElement>(null);
   const [demo, setDemo] = useState(true);
   const [workspaces, setWorkspaces] = useState<Workspace[] | null>(null);
@@ -174,12 +177,18 @@ export function AdminConsole({ name, email, locked }: { name: string; email: str
 
   return (
     <div className="adm adm-redesign" data-glass-scene="admin">
-      <aside className="adm-side" aria-label="Admin navigation">
-        <div className="adm-brand"><BrandMark size={32} /><strong>VANDLABS</strong><span>Automobile<br />Intelligence</span></div>
-        <nav className="adm-nav" ref={navHost}>
-          <GlassIndicator host={navHost} selector="button.on" deps={[view]} />
+      <aside className={`adm-side${menuOpen ? " menu-open" : ""}`} aria-label="Admin navigation" onKeyDown={(e) => { if (e.key === "Escape") setMenuOpen(false); }}>
+        <div className="adm-side-head">
+          <div className="adm-brand"><BrandMark size={32} /><strong>VANDLABS</strong><span>Automobile<br />Intelligence</span></div>
+          <button type="button" className="adm-menu-btn" aria-label={menuOpen ? "Close menu" : "Open menu"} aria-expanded={menuOpen} aria-controls="adm-menu" onClick={() => setMenuOpen((open) => !open)}>
+            <Icon name={menuOpen ? "close" : "menu"} size={22} />
+          </button>
+        </div>
+        <div id="adm-menu" className="adm-menu">
+        <nav className="adm-nav" ref={navHost} aria-label="Sections">
+          <GlassIndicator host={navHost} selector="button.on" deps={[view, menuOpen]} />
           {NAV.map((n) => (
-            <button key={n.key} type="button" className={view === n.key ? "on" : ""} aria-current={view === n.key ? "page" : undefined} onClick={() => setView(n.key)}>
+            <button key={n.key} type="button" className={view === n.key ? "on" : ""} aria-current={view === n.key ? "page" : undefined} onClick={() => choose(n.key)}>
               <Icon name={n.icon} size={23} /><span>{n.label}</span>
             </button>
           ))}
@@ -195,6 +204,7 @@ export function AdminConsole({ name, email, locked }: { name: string; email: str
             <a className="meta" href={`mailto:${SUPPORT_EMAIL}`}>Contact support</a>
           </div>
         </section>
+        </div>
       </aside>
 
       <main className="adm-main" id="content" tabIndex={-1}>
