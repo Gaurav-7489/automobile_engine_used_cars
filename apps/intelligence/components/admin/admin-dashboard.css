@@ -49,19 +49,24 @@
   background: var(--canvas);
 }
 
+/* The sidebar takes the admin theme's ink. Its deep-brown rail palette is for dark only: in light, the sidebar is glass over the
+   copper studio, so the warm ink tokens above apply and the labels stay dark. */
 .adm-redesign .adm-side {
-  --text: #fff6ef;
-  --muted: #daccc0;
-  --surface: #241b15;
-  --raised: #38281d;
-  --border: #4b3a2d;
-  --accent: #f1b57a;
   height: 100dvh;
   min-width: 0;
   overflow: auto;
   gap: 18px;
   padding: 20px 12px 14px;
   color: var(--text);
+}
+
+:root[data-theme="dark"] .adm-redesign .adm-side {
+  --text: #fff6ef;
+  --muted: #daccc0;
+  --surface: #241b15;
+  --raised: #38281d;
+  --border: #4b3a2d;
+  --accent: #f1b57a;
   background: radial-gradient(ellipse at top left, #2c241c, #17120f 60%);
 }
 
@@ -97,13 +102,22 @@
 .adm-redesign .adm-nav button span { flex: none; }
 
 .adm-redesign .adm-nav button.on {
+  border-color: color-mix(in srgb, var(--accent) 35%, transparent);
+  color: var(--accent-strong);
+  background: var(--accent-subtle);
+  box-shadow: 0 2px 10px color-mix(in srgb, var(--accent) 18%, transparent);
+}
+
+.adm-redesign .adm-nav button.on svg { color: var(--accent); }
+
+:root[data-theme="dark"] .adm-redesign .adm-nav button.on {
   border-color: #a76a37;
   color: #fff8f0;
   background: linear-gradient(145deg, #8b512a, #493021 78%);
   box-shadow: 0 2px 10px rgb(203 118 52 / 24%);
 }
 
-.adm-redesign .adm-nav button.on svg { color: #ffd0a0; }
+:root[data-theme="dark"] .adm-redesign .adm-nav button.on svg { color: #ffd0a0; }
 
 .adm-account {
   margin-block-start: auto;

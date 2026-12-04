@@ -54,3 +54,14 @@ test("no demonstration route ships, and the AGPL glass-gl package is not a depen
   const pkg = JSON.parse(await read("package.json"));
   assert.ok(!("glass-gl" in { ...pkg.dependencies, ...pkg.devDependencies }));
 });
+
+test("the admin sidebar's dark palette applies only in dark theme, so its labels stay readable over the light glass", async () => {
+  const css = await readFile(join(app, "components/admin/admin-dashboard.css"), "utf8");
+  // Each rule whose declarations use a light ink (the dark rail's text colours) must be selected only under the dark theme.
+  const rules = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)];
+  for (const token of ["#fff6ef", "#fff8f0", "#ffd0a0"]) {
+    const hits = rules.filter(([, sel, body]) => body.includes(token) && !sel.trim().startsWith("/*"));
+    assert.ok(hits.length > 0, `${token} is still used`);
+    for (const [, sel] of hits) assert.match(sel, /:root\[data-theme="dark"\]/, `${token} is set outside dark theme in: ${sel.trim()}`);
+  }
+});
