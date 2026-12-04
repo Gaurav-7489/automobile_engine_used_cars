@@ -99,3 +99,15 @@ DATABASE_URL=... OWNER_PASSWORD=... pnpm intelligence:load-vluce-demo --owner-em
 - `tests/intelligence-prod/website-integration.test.ts`: every enquiry type, idempotency, same-day dedupe, sold/unpublished refusal, branch-limited keys, cross-tenant isolation, no key / wrong scope / expired / revoked / oversized / malformed requests, webhook signing, tamper and replay rejection, backoff, disconnect, key rotation, analytics dedupe and report.
 - `tests/intelligence-prod/website-connect.test.ts`: connect, renew, wrong password, MFA, ownership, disconnect.
 - `tests/ecosystem/website-journey.spec.ts` (`playwright.ecosystem.config.ts`): Intelligence + VLuce production builds on PostgreSQL. Dealer publishes → website shows it via webhook → customer enquires on a phone → lead in Intelligence → reserving removes it → late enquiry refused; website-only CRM outage and recovery; unconfigured production site. See `tests/ecosystem/README.md`.
+
+## Enquiry limits
+
+`/api/public/enquiry` (`gateEnquiry` in `lib/server/website-enquiry.ts`):
+
+| Who sends it | Limit |
+|---|---|
+| A browser on Intelligence's own showroom pages | 6 per 10 minutes per address |
+| A connected website's server (Bearer website key) | 6 per 10 minutes per visitor, using the visitor address the website sends in `X-Visitor-Address`; at most 300 per hour per website |
+| Either | at most 120 per hour per dealership |
+
+A website key is trusted only for its own workspace: a wrong or ended key gets 401, another dealership's key gets 403. A missing or malformed visitor address falls into one shared bucket for that website.
