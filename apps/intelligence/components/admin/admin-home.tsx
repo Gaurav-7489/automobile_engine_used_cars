@@ -175,6 +175,23 @@ export function AdminConsole({ name, email, locked }: { name: string; email: str
     </div>
   );
 
+  const accountPanel = (className: string) => (
+    <section className={`adm-account ${className}`} aria-label="Account">
+
+        <div className="adm-account-head"><span className="adm-profile-mark" aria-hidden="true">{initials}</span><span><strong>{displayName}</strong><small>Super Admin</small></span></div>
+        <div className="adm-side-foot">
+          <small>{email}</small>
+          <span>{locked ? "Google sign-in needed" : "Signed in with Google"}</span>
+          {locked ? <Button size="sm" onClick={signInWithGoogle}>Continue with Google</Button> : null}
+          <Link href="/app/overview" className="btn btn-sm btn-block">My workspace</Link>
+          <Button size="sm" className="btn-block" onClick={signOut}>Sign out</Button>
+          <a className="meta" href={`mailto:${SUPPORT_EMAIL}`}>Contact support</a>
+        </div>
+    </section>
+  );
+  const accountSide = accountPanel("adm-account-side");
+  const accountPage = accountPanel("adm-account-page");
+
   return (
     <div className="adm adm-redesign" data-glass-scene="admin">
       <aside className={`adm-side${menuOpen ? " menu-open" : ""}`} aria-label="Admin navigation" onKeyDown={(e) => { if (e.key === "Escape") setMenuOpen(false); }}>
@@ -193,21 +210,12 @@ export function AdminConsole({ name, email, locked }: { name: string; email: str
             </button>
           ))}
         </nav>
-        <section className="adm-account" aria-label="Account">
-          <div className="adm-account-head"><span className="adm-profile-mark" aria-hidden="true">{initials}</span><span><strong>{displayName}</strong><small>Super Admin</small></span></div>
-          <div className="adm-side-foot">
-            <small>{email}</small>
-            <span>{locked ? "Google sign-in needed" : "Signed in with Google"}</span>
-            {locked ? <Button size="sm" onClick={signInWithGoogle}>Continue with Google</Button> : null}
-            <Link href="/app/overview" className="btn btn-sm btn-block">My workspace</Link>
-            <Button size="sm" className="btn-block" onClick={signOut}>Sign out</Button>
-            <a className="meta" href={`mailto:${SUPPORT_EMAIL}`}>Contact support</a>
-          </div>
-        </section>
         </div>
+        {accountSide}
       </aside>
 
       <main className="adm-main" id="content" tabIndex={-1}>
+        {accountPage}
         <div className="adm-top">
           <form className="adm-search" onSubmit={(event) => { event.preventDefault(); setView("dealerships"); }}>
             <button type="submit" aria-label="Search dealerships"><Icon name="search" size={18} /></button>

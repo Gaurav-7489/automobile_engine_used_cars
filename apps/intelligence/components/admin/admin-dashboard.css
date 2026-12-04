@@ -306,3 +306,13 @@
   }
   .adm-redesign .adm-nav button span { flex: 1; }
 }
+
+/* The account block has two places: in the sidebar on desktop, and at the top of the page on phones (not inside the menu). */
+.adm-redesign .adm-account-page { display: none; }
+@media (max-width: 860px) {
+  .adm-redesign .adm-account-side { display: none; }
+  .adm-redesign .adm-account-page {
+    display: grid; gap: 12px; padding: 14px 16px; border: 1px solid var(--border); border-radius: 16px;
+    background: var(--surface); box-shadow: var(--admin-shadow);
+  }
+}
