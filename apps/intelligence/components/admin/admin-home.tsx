@@ -184,8 +184,8 @@ export function AdminConsole({ name, email, locked }: { name: string; email: str
             </button>
           ))}
         </nav>
-        <details className="adm-account">
-          <summary><span className="adm-profile-mark" aria-hidden="true">{initials}</span><span><strong>{displayName}</strong><small>Super Admin</small></span><Icon name="chevronDown" size={16} /></summary>
+        <section className="adm-account" aria-label="Account">
+          <div className="adm-account-head"><span className="adm-profile-mark" aria-hidden="true">{initials}</span><span><strong>{displayName}</strong><small>Super Admin</small></span></div>
           <div className="adm-side-foot">
             <small>{email}</small>
             <span>{locked ? "Google sign-in needed" : "Signed in with Google"}</span>
@@ -194,7 +194,7 @@ export function AdminConsole({ name, email, locked }: { name: string; email: str
             <Button size="sm" className="btn-block" onClick={signOut}>Sign out</Button>
             <a className="meta" href={`mailto:${SUPPORT_EMAIL}`}>Contact support</a>
           </div>
-        </details>
+        </section>
       </aside>
 
       <main className="adm-main" id="content" tabIndex={-1}>

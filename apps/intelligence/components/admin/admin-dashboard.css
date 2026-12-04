@@ -125,19 +125,17 @@
   padding-block-start: 10px;
 }
 
-.adm-account summary {
+/* The account block is always open: its identity and actions are visible without a toggle. */
+.adm-account-head {
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-columns: auto minmax(0, 1fr);
   align-items: center;
   gap: 6px;
-  cursor: pointer;
-  list-style: none;
 }
 
-.adm-account summary::-webkit-details-marker { display: none; }
-.adm-account summary strong, .adm-account summary small { display: block; line-height: 1.3; }
-.adm-account summary strong { overflow-wrap: anywhere; font-size: 12px; }
-.adm-account summary small { font-size: 10px; color: var(--muted); }
+.adm-account-head strong, .adm-account-head small { display: block; line-height: 1.3; }
+.adm-account-head strong { overflow-wrap: anywhere; font-size: 12px; }
+.adm-account-head small { font-size: 10px; color: var(--muted); }
 .adm-account .adm-side-foot { grid-template-columns: minmax(0, 1fr); margin-block-start: 12px; overflow-wrap: anywhere; font-size: 11px; }
 .adm-profile-mark {
   display: grid;
