@@ -680,6 +680,10 @@ export class LiquidGlassEngine {
 
     // 4. Mirrors: copy each elevated surface's glass into the canvas that sits above the content it covers.
     for (const s of mirrored) this.copyMirror(s, pxScale);
+    // A mirror whose surface was not copied this frame (hidden by a breakpoint, display: none, or culled) must not keep showing
+    // its last pixels: that left the desktop sidebar's glass on top of the page after the window became a phone.
+    const copied = new Set(mirrored);
+    for (const s of this.surfaces.values()) if (s.mirrorCanvas && !copied.has(s) && s.mirrorCanvas.style.display !== "none") s.mirrorCanvas.style.display = "none";
 
     if (this.status !== "running") this.setStatus("running");
     this.stats.width = W; this.stats.height = H; this.stats.surfaces = this.surfaces.size; this.stats.drawn = n; this.stats.mirrors = mirrored.length;
@@ -713,6 +717,7 @@ export class LiquidGlassEngine {
 
   private copyMirror(s: Surface, pxScale: number): void {
     const c = s.mirrorCanvas!, ctx = s.mirrorCtx!;
+    if (c.style.display) c.style.display = "";
     const r = s.el.getBoundingClientRect();
     const w = Math.max(1, Math.round(r.width * pxScale)), h = Math.max(1, Math.round(r.height * pxScale));
     if (c.width !== w || c.height !== h) { c.width = w; c.height = h; }

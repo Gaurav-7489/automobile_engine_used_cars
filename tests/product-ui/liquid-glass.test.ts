@@ -65,3 +65,9 @@ test("the admin sidebar's dark palette applies only in dark theme, so its labels
     for (const [, sel] of hits) assert.match(sel, /:root\[data-theme="dark"\]/, `${token} is set outside dark theme in: ${sel.trim()}`);
   }
 });
+
+test("a mirror whose surface is not drawn is hidden, so a hidden sidebar's glass cannot stay on the page", async () => {
+  const engine = await read("lib/liquid-glass/engine.ts");
+  assert.ok(engine.includes('s.mirrorCanvas.style.display = "none"'), "stale mirrors are not hidden");
+  assert.ok(engine.includes('if (c.style.display) c.style.display = ""'), "a mirror is not shown again when its surface returns");
+});
