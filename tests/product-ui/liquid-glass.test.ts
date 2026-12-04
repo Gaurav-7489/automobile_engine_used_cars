@@ -71,3 +71,8 @@ test("a mirror whose surface is not drawn is hidden, so a hidden sidebar's glass
   assert.ok(engine.includes('s.mirrorCanvas.style.display = "none"'), "stale mirrors are not hidden");
   assert.ok(engine.includes('if (c.style.display) c.style.display = ""'), "a mirror is not shown again when its surface returns");
 });
+
+test("the glass engine chunk is an enhancement: a failed download is caught and never raises a page error", async () => {
+  const root = await read("components/liquid-glass/glass-root.tsx");
+  assert.match(root, /import\("@\/lib\/liquid-glass\/boot"\)[\s\S]*\.catch\(/, "the engine import has no catch");
+});

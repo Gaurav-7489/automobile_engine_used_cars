@@ -14,10 +14,14 @@ export function LiquidGlassRoot() {
     let dispose: (() => void) | null = null;
     let cancelled = false;
     const start = () => {
-      void import("@/lib/liquid-glass/boot").then(({ bootLiquidGlass }) => {
-        if (cancelled || !stage.current || !mirrors.current) return;
-        dispose = bootLiquidGlass({ stage: stage.current, mirrors: mirrors.current });
-      });
+      // The engine is an enhancement: if its chunk cannot load (a navigation aborted the download, a flaky network, a new deployment),
+      // the page keeps its solid materials and no error is raised.
+      import("@/lib/liquid-glass/boot")
+        .then(({ bootLiquidGlass }) => {
+          if (cancelled || !stage.current || !mirrors.current) return;
+          dispose = bootLiquidGlass({ stage: stage.current, mirrors: mirrors.current });
+        })
+        .catch(() => undefined);
     };
     // Settings > Appearance > Glass restarts the engine with the new choice.
     const restart = () => { dispose?.(); dispose = null; start(); };
