@@ -971,8 +971,8 @@ html[data-glass="lite"] .topbar, html[data-glass="lite"] .dialog, html[data-glas
 .pl-dealer { font-weight: 800; font-size: 18px; letter-spacing: -0.01em; }
 .pl-gallery { display: grid; gap: 8px; min-width: 0; }
 .pl-track { display: flex; gap: 8px; overflow-x: auto; scroll-snap-type: x mandatory; border-radius: 16px; outline-offset: 4px; }
-.pl-track .pl-slide { flex: 0 0 100%; aspect-ratio: 4 / 3; scroll-snap-align: start; border-radius: 16px; overflow: hidden; background: #0b0e0d; display: grid; place-items: center; }
-.pl-track img { width: 100%; height: 100%; object-fit: contain; display: block; }
+.pl-track .pl-slide { position: relative; flex: 0 0 100%; aspect-ratio: 4 / 3; scroll-snap-align: start; border-radius: 16px; overflow: hidden; background: #0b0e0d; display: grid; place-items: center; }
+.pl-track img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; display: block; }
 .pl-nophoto { display: grid; place-items: center; }
 .pl-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
 .pl-note { margin-top: 24px; }
@@ -1019,7 +1019,7 @@ a.pl-dealer { color: var(--text); text-decoration: none; }
 .pl-card { display: grid; height: 100%; border: 1px solid var(--border); border-radius: 16px; overflow: hidden; background: var(--surface); color: var(--text); text-decoration: none; transition: border-color 150ms ease, transform 150ms ease; }
 .pl-card:hover { border-color: var(--accent); transform: translateY(-2px); }
 .pl-card-media { position: relative; aspect-ratio: 4 / 3; background: #0b0e0d; display: grid; place-items: center; }
-.pl-card-media img { width: 100%; height: 100%; object-fit: contain; }
+.pl-card-media img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
 .pl-card-badge { position: absolute; top: 10px; left: 10px; }
 .pl-card-body { display: grid; gap: 4px; padding: 14px 16px 16px; }
 .pl-card-title { font-size: 16px; }
@@ -1029,7 +1029,7 @@ a.pl-dealer { color: var(--text); text-decoration: none; }
 .pl-photo-missing { padding: 12px; }
 /* Sample showroom on the dealership-page layout: schematic fallbacks fill the frame, the variant sits quietly after the title. */
 .pl-card-media .vehicle-art, .pl-slide .vehicle-art { width: 100%; height: 100%; aspect-ratio: auto; border: 0; border-radius: 0; }
-.pl-slide img { width: 100%; height: 100%; object-fit: contain; display: block; }
+.pl-slide img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; display: block; }
 .pl-back { margin: 0 0 16px; }
 .pl-more { margin: 20px 0 0; }
 .pl-back .link-btn, .pl-more .link-btn { display: inline-block; min-height: 24px; padding-block: 4px; }
@@ -1051,12 +1051,12 @@ a.pl-dealer { color: var(--text); text-decoration: none; }
 
 /* Stock record photos. */
 .stock-gallery { display: grid; gap: 8px; align-content: start; min-width: 0; }
-.stock-gallery-main { aspect-ratio: 4 / 3; border-radius: var(--radius-card); overflow: hidden; background: #0b0e0d; display: grid; place-items: center; }
-.stock-gallery-main img { width: 100%; height: 100%; object-fit: contain; display: block; }
+.stock-gallery-main { position: relative; aspect-ratio: 4 / 3; border-radius: var(--radius-card); overflow: hidden; background: #0b0e0d; display: grid; place-items: center; }
+.stock-gallery-main img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; display: block; }
 .stock-gallery-thumbs { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 4px; }
-.stock-gallery-thumbs button { flex: 0 0 72px; height: 54px; padding: 0; border: 2px solid transparent; border-radius: 8px; overflow: hidden; background: var(--raised); cursor: pointer; display: grid; place-items: center; font-size: 10px; }
+.stock-gallery-thumbs button { position: relative; flex: 0 0 72px; height: 54px; padding: 0; border: 2px solid transparent; border-radius: 8px; overflow: hidden; background: var(--raised); cursor: pointer; display: grid; place-items: center; font-size: 10px; }
 .stock-gallery-thumbs button.on { border-color: var(--accent); }
-.stock-gallery-thumbs img { width: 100%; height: 100%; object-fit: contain; display: block; }
+.stock-gallery-thumbs img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; display: block; }
 .stock-nophoto { display: grid; gap: 8px; justify-items: start; align-content: start; min-width: 0; }
 .stock-nophoto > :first-child { width: 100%; }
 .stock-gallery-thumbs .pl-photo-missing { font-size: 0; padding: 0; }
