@@ -23,16 +23,17 @@ function dueLabel(iso: string): { text: string; late: boolean } {
 
 /** Today's follow-ups on the Overview: who to call, about which car, and one tap to mark it done. */
 export function FollowUps() {
-  const { scope, can, run, mergeRecords } = useWorkspace();
+  const { scope, can, runConfirmed, mergeRecords } = useWorkspace();
   const href = useScopedHref();
   const toast = useToast();
-  const remote = useRemote<{ leads: Lead[]; mine: boolean }>(can("leads.view") ? `/api/follow-ups?branches=${scope.ids.join(",")}` : null, (d) => mergeRecords({ leads: d.leads }));
+  const remote = useRemote<{ leads: Lead[]; mine: boolean; appointments: { id: string; name: string; kind: string; at: string }[] }>(can("leads.view") ? `/api/follow-ups?branches=${scope.ids.join(",")}` : null, (d) => mergeRecords({ leads: d.leads }));
   if (!can("leads.view")) return null;
   const leads = remote.data?.leads ?? [];
 
-  const done = (lead: Lead, taskId: string) => {
-    const r = run((s, a) => toggleTask(s, a, lead.id, taskId));
-    if (!r.ok) { toast(r.message, "error"); return; }
+  const done = async (lead: Lead, taskId: string) => {
+    const { result, confirmed } = runConfirmed((s, a) => toggleTask(s, a, lead.id, taskId));
+    if (!result.ok) { toast(result.message, "error"); return; }
+    if (result.state.live && !(await confirmed).saved) return;
     toast(`Done: ${lead.name}.`);
     remote.reload();
   };
@@ -43,6 +44,22 @@ export function FollowUps() {
         <h2 className="h3" id="fu-title">Follow-ups today{leads.length ? <span className="ov-count">{leads.length}</span> : null}</h2>
         <Link className="accent-text" href={href("/app/leads", { overdue: "1" })}>All</Link>
       </div>
+      {remote.data?.appointments?.length ? (
+        <>
+          <h3 className="meta">Today’s appointments</h3>
+          <ul className="fu-list" aria-label="Today’s appointments">
+            {remote.data.appointments.map((appointment) => (
+              <li key={appointment.id} className="fu-item">
+                <div className="fu-body">
+                  <Link className="row-title" href={href(`/app/leads/${appointment.id}`)}>{appointment.name}</Link>
+                  <span className="meta">{appointment.kind}</span>
+                </div>
+                <time className="fu-due" dateTime={appointment.at}>{formatTime(appointment.at)} IST</time>
+              </li>
+            ))}
+          </ul>
+        </>
+      ) : null}
       {!remote.data ? <p className="muted ov-empty">{remote.status === "error" ? "Could not load follow-ups." : "Loading…"}</p> : leads.length === 0 ? (
         <p className="muted ov-empty">No follow-ups due today{remote.data.mine ? " for you" : ""}.</p>
       ) : (
