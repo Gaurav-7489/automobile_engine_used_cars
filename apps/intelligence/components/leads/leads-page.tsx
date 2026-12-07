@@ -11,6 +11,7 @@ import { Dialog, Drawer, Menu } from "../overlay";
 import { RemotePanel } from "../panel";
 import { useRemote } from "../use-remote";
 import { useToast } from "../toast";
+import { AssignmentHistory, DealPanel, TemplatePicker } from "./deal-panel";
 import { Badge, Button, Check, EmptyState, FormSummary, Notice, PageHead, SelectField, Skeleton, Tabs, TextArea, TextField } from "../ui";
 import { useScopedHref, useUrlState, useWorkspace } from "../workspace";
 import { Icon } from "../icons";
@@ -279,7 +280,7 @@ function AddLead({ open, onClose }: { open: boolean; onClose: () => void }) {
         <TextField label="Phone" type="tel" inputMode="tel" value={form.contact} onChange={(e) => setForm({ ...form, contact: e.target.value })} error={errors.contact} placeholder="+91 90000 00000" />
         <SelectField label="Source" required value={form.source} onChange={(e) => setForm({ ...form, source: e.target.value })} options={[...LEAD_SOURCES]} placeholder="Choose source" error={errors.source} />
         <SelectField label="Vehicle" required value={form.vehicleId} onChange={(e) => setForm({ ...form, vehicleId: e.target.value })} options={[{ value: "unspecified", label: "Unspecified interest" }, ...vehicles.map((v) => ({ value: v.id, label: `${v.id} / ${v.make} ${v.model}` }))]} placeholder="Choose vehicle" error={errors.vehicleId} />
-        <SelectField label="Owner" required value={form.owner} onChange={(e) => setForm({ ...form, owner: e.target.value })} options={state.team.filter((t) => ["sales", "manager", "owner"].includes(t.role) && t.status === "Active").map((t) => t.name)} error={errors.owner} />
+        <SelectField label="Owner" required value={form.owner} onChange={(e) => setForm({ ...form, owner: e.target.value })} options={[{ value: "auto", label: "Automatic (assignment method)" }, ...state.team.filter((t) => ["sales", "manager", "owner"].includes(t.role) && t.status === "Active" && (!scope.ids[0] || t.branchIds.includes(scope.ids[0]))).map((t) => ({ value: t.name, label: t.name }))]} error={errors.owner} />
         <TextField label="Consent provenance" required value={form.consentEvidence} onChange={(e) => setForm({ ...form, consentEvidence: e.target.value })} error={errors.consentEvidence} placeholder="Walk-in form, phone, website" />
       </div>
       <Check label="Customer also agreed to marketing messages" checked={form.marketingConsent} onChange={(v) => setForm({ ...form, marketingConsent: v })} help="Without this, only service responses to the enquiry are allowed." />
@@ -327,6 +328,8 @@ function LeadDrawer({ lead, onClose }: { lead: Lead; onClose: () => void }) {
       {lead.stage === "Lost" ? <Notice>Lost: {lead.lostReason}</Notice> : null}
       {["Website chat", "WhatsApp", "Instagram"].includes(lead.source) ? <LeadConversation leadId={lead.id} /> : null}
 
+      <DealPanel lead={lead} />
+      <AssignmentHistory lead={lead} />
       <section aria-labelledby="tasks-h"><h3 className="h3" id="tasks-h">Tasks</h3>
         {lead.tasks.length ? <ul className="stack-sm" style={{ listStyle: "none", margin: "8px 0 0", padding: 0 }}>{lead.tasks.map((t) => <li key={t.id}><Check label={<span style={t.done ? { textDecoration: "line-through" } : undefined}>{t.title} <span className="meta">/ due {formatShortDateTime(t.dueAt)}{t.done ? ` / done by ${t.doneBy}` : ""}</span></span>} checked={t.done} onChange={() => { const r = run((s, a) => toggleTask(s, a, lead.id, t.id)); if (r.ok) toast(t.done ? "Task reopened." : "Task completed.", "ok"); }} disabled={!can("leads.edit")} /></li>)}</ul> : <p className="muted">No tasks.</p>}
       </section>
@@ -373,7 +376,13 @@ function StageSelect({ lead }: { lead: Lead }) {
 function OwnerSelect({ lead }: { lead: Lead }) {
   const { state, run, can } = useWorkspace();
   const toast = useToast();
-  return <select className="select" style={{ width: 180, minHeight: 36, padding: "4px 8px" }} aria-label="Owner" value={lead.owner} disabled={!can("leads.edit")} onChange={(e) => { const r = run((s, a) => assignLead(s, a, lead.id, e.target.value)); if (r.ok) toast(`Assigned to ${e.target.value}.`); }}>{state.team.filter((t) => ["sales", "manager", "owner"].includes(t.role) && t.status === "Active").map((t) => <option key={t.id}>{t.name}</option>)}</select>;
+  return <select className="select" style={{ width: 180, minHeight: 36, padding: "4px 8px" }} aria-label="Owner" value={lead.owner} disabled={!can("leads.edit")} onChange={(e) => {
+    const to = e.target.value;
+    const reason = window.prompt(`Reason for assigning to ${to} (kept in the assignment history)`, "") ?? null;
+    if (reason === null) return;
+    const r = run((s, a) => assignLead(s, a, lead.id, to, reason));
+    toast(r.ok ? `Assigned to ${to}.` : r.message, r.ok ? "ok" : "error");
+  }}>{lead.owner === "Unassigned" ? <option>Unassigned</option> : null}{state.team.filter((t) => ["sales", "manager", "owner"].includes(t.role) && t.status === "Active" && (t.branchIds.includes(lead.branchId) || t.name === lead.owner)).map((t) => <option key={t.id}>{t.name}</option>)}</select>;
 }
 
 function OutcomeDialog({ kind, onClose, lead }: { kind: null | "Call" | "Message" | "Note"; onClose: () => void; lead: Lead }) {
@@ -403,6 +412,7 @@ function MessageDialog({ open, onClose, lead, eligibility }: { open: boolean; on
   useEffect(() => { if (open) { setText(""); setMarketing(false); setError(""); } }, [open]);
   return (
     <Dialog open={open} onClose={onClose} dirty={Boolean(text)} title="Message lead" description={eligibility.reason} footer={<><Button onClick={onClose}>Cancel</Button><Button variant="primary" disabled={!eligibility.allowed} onClick={() => { const r = run((s, a) => sendMessage(s, a, lead.id, text, marketing)); if (!r.ok) { setError(r.fields?.message ?? r.message); return; } toast("Message queued. Delivery is not confirmed until the integration acknowledges it."); onClose(); }}>Queue message</Button></>}>
+      <TemplatePicker lead={lead} onPick={(t, m) => { setText(t); setMarketing(m); }} />
       <TextArea label="Message" required value={text} onChange={(e) => setText(e.target.value)} error={error} data-autofocus />
       <Check label="This is a marketing message" checked={marketing} onChange={setMarketing} help={lead.consent.marketing ? "Marketing consent on file." : "Blocked: no marketing consent on file."} />
     </Dialog>

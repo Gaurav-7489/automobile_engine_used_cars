@@ -9,6 +9,8 @@ export * from "./settings";
 export * from "./market";
 export * from "./capital";
 export * from "./reports";
+export * from "./vehicle-ops";
+export * from "./deals";
 export { recordCommands, type Command } from "./recorder";
 
 // Command-capable actions are re-exported through a recorder: calling one inside run() also notes the call so the
@@ -22,6 +24,8 @@ import * as marketRaw from "./market";
 import * as pricingRaw from "./pricing";
 import * as settingsRaw from "./settings";
 import * as reportsRaw from "./reports";
+import * as vehicleOpsRaw from "./vehicle-ops";
+import * as dealsRaw from "./deals";
 
 export const acknowledge = record("acknowledge", alertsRaw.acknowledge);
 export const assignAlerts = record("assignAlerts", alertsRaw.assignAlerts);
@@ -56,6 +60,16 @@ export const cancelAppointment = record("cancelAppointment", leadsRaw.cancelAppo
 export const toggleTask = record("toggleTask", leadsRaw.toggleTask);
 export const assignLead = record("assignLead", leadsRaw.assignLead);
 export const mergeLeads = record("mergeLeads", leadsRaw.mergeLeads);
+export const recordVehicleExpense = record("recordVehicleExpense", vehicleOpsRaw.recordVehicleExpense);
+export const voidVehicleExpense = record("voidVehicleExpense", vehicleOpsRaw.voidVehicleExpense);
+export const assignInspection = record("assignInspection", vehicleOpsRaw.assignInspection);
+export const completeInspection = record("completeInspection", vehicleOpsRaw.completeInspection);
+export const decideInspection = record("decideInspection", vehicleOpsRaw.decideInspection);
+export const setAssignmentPolicy = record("setAssignmentPolicy", dealsRaw.setAssignmentPolicy);
+export const recordOffer = record("recordOffer", dealsRaw.recordOffer);
+export const createBooking = record("createBooking", dealsRaw.createBooking);
+export const cancelBooking = record("cancelBooking", dealsRaw.cancelBooking);
+export const completeSale = record("completeSale", dealsRaw.completeSale);
 export const saveSearch = record("saveSearch", marketRaw.saveSearch);
 export const logContactIntent = record("logContactIntent", marketRaw.logContactIntent);
 export const saveScenario = record("saveScenario", marketRaw.saveScenario);

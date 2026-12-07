@@ -29,6 +29,10 @@ export type Needs = {
   importBatches: Set<string>;
   /** Every string argument: alert ids, request and campaign ids and record references the command may act on. */
   refs: Set<string>;
+  /** Leads whose vehicle, and every other lead on that vehicle, the command reads (bookings and sales check who holds the car). */
+  leadVehicles: Set<string>;
+  /** Whether open-lead counts per owner are needed (automatic assignment by workload). */
+  leadLoad: boolean;
 };
 
 type Args = unknown[];
@@ -82,7 +86,11 @@ const NEEDS: Record<string, Extractor> = {
   bulkAssignBranch: (a, _s, n) => strs(a[0]).forEach((id) => n.vehicles.add(id)),
   publishVehicles: (a, _s, n) => strs(a[0]).forEach((id) => n.vehicles.add(id)),
   // Leads.
-  addLead: (a, _s, n) => { const digits = str((a[0] as { contact?: unknown } | undefined)?.contact)?.replace(/\D/g, ""); if (digits) n.contacts.add(digits); },
+  addLead: (a, _s, n) => {
+    const input = a[0] as { contact?: unknown; vehicleId?: unknown } | undefined;
+    const digits = str(input?.contact)?.replace(/\D/g, ""); if (digits) n.contacts.add(digits);
+    vehicle(n, input?.vehicleId); n.leadLoad = true;
+  },
   changeStage: (a, _s, n) => { lead(n, a[0]); const sale = str((a[3] as { saleId?: unknown } | undefined)?.saleId); if (sale) n.sales.add(sale); },
   logOutcome: (a, _s, n) => lead(n, a[0]), sendMessage: (a, _s, n) => lead(n, a[0]), retryMessage: (a, _s, n) => lead(n, a[0]), cancelAppointment: (a, _s, n) => lead(n, a[0]),
   toggleTask: (a, _s, n) => lead(n, a[0]), assignLead: (a, _s, n) => lead(n, a[0]),
@@ -93,6 +101,15 @@ const NEEDS: Record<string, Extractor> = {
     if ([y, m, d, hh, mm].every(Number.isFinite)) n.appointmentsAt.add(new Date(Date.UTC(y, m - 1, d, hh, mm) - (5 * 60 + 30) * 60_000).toISOString());
   },
   mergeLeads: (a, _s, n) => { lead(n, a[0]); lead(n, a[1]); },
+  // Vehicle operations: the vehicle they name (team and policy are in the shell).
+  recordVehicleExpense: (a, _s, n) => vehicle(n, a[0]), voidVehicleExpense: (a, _s, n) => vehicle(n, a[0]),
+  assignInspection: (a, _s, n) => vehicle(n, a[0]), completeInspection: (a, _s, n) => vehicle(n, a[0]), decideInspection: (a, _s, n) => vehicle(n, a[0]),
+  // Deals: the lead, its vehicle and every other lead on that vehicle.
+  recordOffer: (a, _s, n) => { lead(n, a[0]); const s = str(a[0]); if (s) n.leadVehicles.add(s); },
+  createBooking: (a, _s, n) => { lead(n, a[0]); const s = str(a[0]); if (s) n.leadVehicles.add(s); },
+  cancelBooking: (a, _s, n) => { lead(n, a[0]); const s = str(a[0]); if (s) n.leadVehicles.add(s); },
+  completeSale: (a, _s, n) => { lead(n, a[0]); const s = str(a[0]); if (s) n.leadVehicles.add(s); },
+  setAssignmentPolicy: none,
   // Settings, market and team: shell collections only.
   toggleWatch: none, saveSearch: none, renameSearch: none, deleteSearch: none, logContactIntent: none, saveScenario: none,
   testConnection: none, connectIntegration: none, disconnectIntegration: none, inviteMember: none, changeRole: none, removeMember: none, saveBusiness: none, saveBranch: none,
@@ -104,7 +121,7 @@ const NEEDS: Record<string, Extractor> = {
 
 /** The records a batch needs, or null when any command in it is not proven scope-safe (the caller then reads everything). */
 export function needsOf(commands: Command[], shell: WorkspaceState): Needs | null {
-  const needs: Needs = { vehicles: new Set(), leads: new Set(), sales: new Set(), registrations: new Set(), contacts: new Set(), appointmentsAt: new Set(), importBatches: new Set(), refs: new Set() };
+  const needs: Needs = { vehicles: new Set(), leads: new Set(), sales: new Set(), registrations: new Set(), contacts: new Set(), appointmentsAt: new Set(), importBatches: new Set(), refs: new Set(), leadVehicles: new Set(), leadLoad: false };
   for (const command of commands) {
     if (!Object.hasOwn(NEEDS, command.name)) return null;
     NEEDS[command.name](command.args, shell, needs);
@@ -121,6 +138,11 @@ const unique = <T,>(items: T[], key: (t: T) => string): T[] => [...new Map(items
  */
 export async function scopedState(c: SqlClient, tenantId: string, shell: WorkspaceState, needs: Needs): Promise<WorkspaceState> {
   const rows = async <T,>(sql: string, values: unknown[]): Promise<T[]> => (await c.query(sql, [tenantId, ...values])).rows.map((r) => r.data as T);
+  // Deals read the lead's vehicle and the other leads on it, so resolve those vehicle ids first.
+  const dealVehicles = needs.leadVehicles.size
+    ? (await c.query("SELECT DISTINCT vehicle_stock_id FROM intelligence_lead_index WHERE tenant_id = $1 AND lead_id = ANY($2::text[]) AND vehicle_stock_id IS NOT NULL", [tenantId, [...needs.leadVehicles]])).rows.map((r) => String(r.vehicle_stock_id))
+    : [];
+  for (const id of dealVehicles) needs.vehicles.add(id);
   let vehicles = needs.vehicles.size ? await rows<Vehicle>("SELECT data FROM intelligence_vehicle_index WHERE tenant_id = $1 AND stock_id = ANY($2::text[])", [[...needs.vehicles]]) : [];
   if (needs.registrations.size) vehicles = vehicles.concat(await rows<Vehicle>("SELECT data FROM intelligence_vehicle_index WHERE tenant_id = $1 AND registration = ANY($2::text[]) AND status <> 'archived'", [[...needs.registrations]]));
   vehicles = unique(vehicles, (v) => v.id);
@@ -129,6 +151,7 @@ export async function scopedState(c: SqlClient, tenantId: string, shell: Workspa
 
   let leads = needs.leads.size ? await rows<Lead>("SELECT data FROM intelligence_lead_index WHERE tenant_id = $1 AND lead_id = ANY($2::text[])", [[...needs.leads]]) : [];
   if (needs.contacts.size) leads = leads.concat(await rows<Lead>("SELECT data FROM intelligence_lead_index WHERE tenant_id = $1 AND contact_digits = ANY($2::text[]) AND stage <> 'Lost'", [[...needs.contacts]]));
+  if (dealVehicles.length) leads = leads.concat(await rows<Lead>("SELECT data FROM intelligence_lead_index WHERE tenant_id = $1 AND vehicle_stock_id = ANY($2::text[])", [dealVehicles]));
   if (needs.appointmentsAt.size) leads = leads.concat(await rows<Lead>("SELECT data FROM intelligence_lead_index WHERE tenant_id = $1 AND appointment_at = ANY($2::timestamptz[])", [[...needs.appointmentsAt]]));
   leads = unique(leads, (l) => l.id);
 
@@ -145,5 +168,8 @@ export async function scopedState(c: SqlClient, tenantId: string, shell: Workspa
   const refs = new Set<string>([...needs.refs, ...vehicles.map((v) => v.id), ...leads.map((l) => l.id), ...sales.map((x) => x.id)]);
   const alerts: Alert[] = derived.filter((a) => refs.has(a.id) || refs.has(a.recordRef) || a.type === "Integration");
 
-  return { ...shell, vehicles, leads, sales, alerts, audit, events: [], idFloor: await idFloors(c, tenantId), partial: true };
+  const leadLoad = needs.leadLoad
+    ? Object.fromEntries((await c.query("SELECT owner, count(*)::int AS n FROM intelligence_lead_index WHERE tenant_id = $1 AND stage NOT IN ('Won', 'Lost') GROUP BY owner", [tenantId])).rows.map((r) => [String(r.owner), Number(r.n)]))
+    : undefined;
+  return { ...shell, vehicles, leads, sales, alerts, audit, events: [], idFloor: await idFloors(c, tenantId), partial: true, ...(leadLoad ? { leadLoad } : {}) };
 }

@@ -101,6 +101,11 @@ test("scoped command execution gives exactly the same results as running against
     const alertIds = state.alerts.filter((a) => a.status === "Open").slice(0, 3).map((a) => a.id);
     assert.ok(alertIds.length === 3);
     const lead = (id: string) => (state.leads.find((l) => l.id === id) ?? leadA);
+    const availableIds = new Set(seededVehicles.map((v) => v.id));
+    const dealLead = state.leads.find((l) => l.vehicleId && availableIds.has(l.vehicleId) && l.stage !== "Won" && l.stage !== "Lost" && state.leads.filter((x) => x.vehicleId === l.vehicleId).length > 1)
+      ?? state.leads.find((l) => l.vehicleId && availableIds.has(l.vehicleId) && l.stage !== "Won" && l.stage !== "Lost")!;
+    assert.ok(dealLead, "a synthetic lead on an available car");
+    const inspectionItems = ["Exterior", "Interior", "Engine", "Transmission", "Suspension", "Brakes", "Tyres", "Electrical systems", "Air conditioning", "Battery", "Accident or damage history", "Documentation"].map((category) => ({ category, condition: "Good" }));
 
     const cases: [string, { name: string; args: unknown[] }[]][] = [
       ["changeStage to Contacted", [{ name: "changeStage", args: [leadB.id, leadB.version, "Contacted"] }]],
@@ -148,10 +153,20 @@ test("scoped command execution gives exactly the same results as running against
       ["inviteMember", [{ name: "inviteMember", args: [{ email: "new@scoped.example", role: "sales", branchIds: [north] }] }]],
       ["saveReportSchedule", [{ name: "saveReportSchedule", args: [{ report: "leads", cadence: "Weekly", startDate: today(), recipients: [manager.userId], branchIds: [north] }] }]],
       ["deleteReportSchedule (missing)", [{ name: "deleteReportSchedule", args: ["RS-404"] }]],
+      ["recordVehicleExpense", [{ name: "recordVehicleExpense", args: [afterAvail.id, { amount: "4500", date: today(), category: "Detailing", description: "Interior clean", vendor: "Shine", paymentMethod: "Cash" }] }]],
+      ["voidVehicleExpense (missing)", [{ name: "voidVehicleExpense", args: [afterAvail.id, "EX-404", "Typo"] }]],
+      ["assignInspection", [{ name: "assignInspection", args: [afterAvail.id, "Owner"] }]],
+      ["inspection assign, complete and decide", [{ name: "assignInspection", args: [afterAvail.id, "Manager"] }, { name: "completeInspection", args: [afterAvail.id, `IN-${afterAvail.id}-1`, { items: inspectionItems, repairs: [], overall: "Good" }] }, { name: "decideInspection", args: [afterAvail.id, `IN-${afterAvail.id}-1`, true, ""] }]],
+      ["setAssignmentPolicy", [{ name: "setAssignmentPolicy", args: [{ method: "round_robin" }] }]],
+      ["automatic assignment by workload", [{ name: "setAssignmentPolicy", args: [{ method: "workload" }] }, { name: "addLead", args: [{ name: "Auto Person", contact: "+91 98765 11111", source: "WhatsApp", vehicleId: seededVehicles[12].id, owner: "Unassigned", branchId: seededVehicles[12].branchId, consentEvidence: "WhatsApp opt-in", marketingConsent: false }] }]],
+      ["recordOffer", [{ name: "recordOffer", args: [dealLead.id, { kind: "Customer offer", amount: "500000" }] }]],
+      ["createBooking and completeSale", [{ name: "createBooking", args: [dealLead.id, { amount: "10000", date: today(), paymentMethod: "UPI" }] }, { name: "completeSale", args: [dealLead.id, { salePrice: "900000", closedOn: today() }] }]],
+      ["cancelBooking without a booking", [{ name: "cancelBooking", args: [dealLead.id, { reason: "Changed mind", refund: "0" }] }]],
       ["two commands in one batch", [{ name: "assignLead", args: [leadB.id, "Owner"] }, { name: "changeStage", args: [leadB.id, leadB.version + 1, "Contacted"] }]],
       ["unknown command", [{ name: "doesNotExist", args: [] }]],
     ];
 
+    const MUST_SUCCEED = new Set(["recordVehicleExpense", "assignInspection", "inspection assign, complete and decide", "setAssignmentPolicy", "automatic assignment by workload", "recordOffer", "createBooking and completeSale"]);
     let scopedCount = 0;
     for (const [label, commands] of cases) {
       const shell = await tenantTx(p.tenantId, (c) => readState(c, p.tenantId, { shell: true }));
@@ -161,6 +176,7 @@ test("scoped command execution gives exactly the same results as running against
       const full = await observe(h, p.tenantId, principal, commands, "full");
       const auto = await observe(h, p.tenantId, principal, commands, "auto");
       same(JSON.stringify(auto.summary), JSON.stringify(full.summary), `${label}: outcome`);
+      if (MUST_SUCCEED.has(label)) assert.equal((full.summary as { ok: boolean }).ok, true, `${label} should succeed: ${JSON.stringify(full.summary).slice(0, 400)}`);
       same(auto.after, full.after, `${label}: resulting workspace`);
     }
     assert.ok(scopedCount >= cases.length - 1, `expected every case except the unknown command to run scoped, got ${scopedCount}`);

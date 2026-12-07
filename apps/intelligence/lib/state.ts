@@ -1,4 +1,4 @@
-import type { Alert, ApiKey, AuditEvent, Branch, Campaign, Integration, Lead, PriceRequest, Sale, InventoryEvent, SavedSearch, Scenario, AcquisitionReview, TeamMember, Vehicle } from "./domain";
+import type { AssignmentMethod, Alert, ApiKey, AuditEvent, Branch, Campaign, Integration, Lead, PriceRequest, Sale, InventoryEvent, SavedSearch, Scenario, AcquisitionReview, TeamMember, Vehicle } from "./domain";
 import { BRANCHES, TENANT } from "./fixtures/branches";
 import { ARCHIVED_STOCK, EVENTS, KOCHI_STOCK, KOZHIKODE_STOCK, SALES, THRISSUR_STOCK, soldVehicles } from "./fixtures/inventory";
 import { ALERTS, API_KEYS, AUDIT, CAMPAIGNS, INTEGRATIONS, LEADS, PRICE_REQUESTS, TEAM } from "./fixtures/workspace";
@@ -15,6 +15,16 @@ export type Policy = {
   evidenceExpiryDays: number;
   priceFloorPercent: number; // asking floor as % of landed cost
   rulesVersion: number;
+  /** How new leads without an owner are given one (PRD 7.5). Absent means manual. */
+  assignment?: AssignmentPolicy;
+};
+
+export type AssignmentPolicy = {
+  method: AssignmentMethod;
+  /** Round-robin position per branch: the index of the next person in the branch's rota. */
+  cursor: Record<string, number>;
+  /** Vehicle-based: who handles a make ("make:hyundai"); branch-based: who handles a branch ("branch:<id>"). Values are team member names. */
+  responsible: Record<string, string>;
 };
 
 export type WorkspaceState = {
@@ -64,6 +74,8 @@ export type WorkspaceState = {
   /** Highest stock, lead and sale numbers already issued, so new ids stay unique while only some records are loaded. */
   idFloor?: { V: number; L: number; S: number };
   alertCounts?: Record<string, { critical: number; dueToday: number; overdue: number; waiting: number; open: number }>;
+  /** Open leads per owner across the whole workspace, supplied when only some leads are loaded (workload-based assignment). */
+  leadLoad?: Record<string, number>;
 };
 
 export const STATE_VERSION = 3;

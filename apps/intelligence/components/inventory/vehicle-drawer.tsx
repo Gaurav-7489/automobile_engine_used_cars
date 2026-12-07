@@ -10,9 +10,10 @@ import { useToast } from "../toast";
 import { Badge, Button, Check, FormSummary, Notice, RupeeField, SelectField, Tabs, TextArea, TextField } from "../ui";
 import { useWorkspace } from "../workspace";
 import { AddVehicleDrawer } from "./add-vehicle";
+import { ExpensesPanel, HistoryPanel, InspectionPanel } from "./vehicle-operations";
 
-type TabKey = "details" | "costs" | "media" | "documents" | "publishing";
-const TABS: { value: TabKey; label: string }[] = [{ value: "details", label: "Details" }, { value: "costs", label: "Costs" }, { value: "media", label: "Photos" }, { value: "documents", label: "Documents" }, { value: "publishing", label: "Publishing" }];
+type TabKey = "details" | "costs" | "expenses" | "inspection" | "media" | "documents" | "publishing" | "history";
+const TABS: { value: TabKey; label: string }[] = [{ value: "details", label: "Details" }, { value: "costs", label: "Costs" }, { value: "expenses", label: "Expenses" }, { value: "inspection", label: "Inspection" }, { value: "media", label: "Photos" }, { value: "documents", label: "Documents" }, { value: "publishing", label: "Publishing" }, { value: "history", label: "History" }];
 const FIELD_TAB: Record<string, TabKey> = { make: "details", model: "details", variant: "details", year: "details", fuel: "details", transmission: "details", km: "details", owners: "details", acquiredOn: "details", registration: "details", asking: "costs", photos: "media" };
 const COST_LABELS: [keyof CostLedger, string][] = [["acquisition", "Acquisition"], ["transport", "Transport"], ["inspection", "Inspection"], ["refurbishment", "Refurbishment"], ["fees", "Purchase fees"]];
 
@@ -146,6 +147,9 @@ function EditVehicleDrawer({ open, onClose, vehicle, defaultBranch }: { open: bo
           <RupeeField label="Asking price" value={form.asking} onChange={(raw) => set("asking", raw)} error={errors.asking} disabled={editing} placeholder="₹28,50,000" help={editing ? "Asking price changes go through Pricing Intelligence and need approval. No direct edits." : "Set once at creation. Later changes need an approved price request."} />
         </div>
       ) : null}
+      {tab === "expenses" && vehicle ? <div role="tabpanel" aria-labelledby={`veh-${tab}`}><ExpensesPanel vehicle={vehicle} /></div> : null}
+      {tab === "inspection" && vehicle ? <div role="tabpanel" aria-labelledby={`veh-${tab}`}><InspectionPanel vehicle={vehicle} /></div> : null}
+      {tab === "history" && vehicle ? <div role="tabpanel" aria-labelledby={`veh-${tab}`}><HistoryPanel vehicle={vehicle} /></div> : null}
       {tab === "media" ? (
         <div className="stack" role="tabpanel" aria-labelledby={`veh-${tab}`}>
           <div className="field"><h3 className="h3">Photos</h3>

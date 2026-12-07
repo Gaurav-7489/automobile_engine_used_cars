@@ -10,6 +10,8 @@ import * as market from "./market";
 import * as pricing from "./pricing";
 import * as settings from "./settings";
 import * as reports from "./reports";
+import * as vehicleOps from "./vehicle-ops";
+import * as deals from "./deals";
 import type { Command } from "./recorder";
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -70,6 +72,16 @@ export const COMMANDS: Record<string, Entry> = {
   toggleTask: { run: withActor(leads.toggleTask) },
   assignLead: { run: withActor(leads.assignLead) },
   mergeLeads: { run: withActor(leads.mergeLeads) },
+  recordVehicleExpense: { run: withActor(vehicleOps.recordVehicleExpense) },
+  voidVehicleExpense: { run: withActor(vehicleOps.voidVehicleExpense) },
+  assignInspection: { run: withActor(vehicleOps.assignInspection) },
+  completeInspection: { run: withActor(vehicleOps.completeInspection) },
+  decideInspection: { run: (s, a, [vehicleId, inspectionId, approve, note]) => vehicleOps.decideInspection(s, a, vehicleId, inspectionId, approve === true, typeof note === "string" ? note : "") },
+  setAssignmentPolicy: { run: withActor(deals.setAssignmentPolicy) },
+  recordOffer: { run: withActor(deals.recordOffer) },
+  createBooking: { run: withActor(deals.createBooking) },
+  cancelBooking: { run: withActor(deals.cancelBooking) },
+  completeSale: { run: withActor(deals.completeSale) },
   toggleWatch: { run: bare(market.toggleWatch) },
   saveSearch: { run: withActor(market.saveSearch) },
   renameSearch: { run: bare(market.renameSearch) },

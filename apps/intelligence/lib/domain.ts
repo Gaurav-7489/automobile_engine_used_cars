@@ -38,6 +38,38 @@ export type Vehicle = {
   documents: { name: string; provided: boolean }[];
   /** Public photo addresses from the shared vehicle record (live workspaces). */
   photos?: string[];
+  /** Itemised expenses recorded after acquisition (PRD 4.3). Each one is also added to the matching cost-ledger bucket. */
+  expenses?: VehicleExpense[];
+  /** Structured inspections, newest first (PRD 5). */
+  inspections?: Inspection[];
+  /** Every lifecycle change, newest first (PRD 4.2). */
+  statusLog?: { at: string; from: Lifecycle; to: Lifecycle; by: string; note?: string }[];
+};
+
+export const VEHICLE_EXPENSE_CATEGORIES = ["Repairs", "Mechanical work", "Painting", "Servicing", "Cleaning", "Detailing", "Transportation", "Documentation", "Insurance", "Other"] as const;
+export type VehicleExpenseCategory = (typeof VEHICLE_EXPENSE_CATEGORIES)[number];
+export const PAYMENT_METHODS = ["Cash", "UPI", "Bank transfer", "Card", "Cheque", "Credit (unpaid)"] as const;
+export type PaymentMethod = (typeof PAYMENT_METHODS)[number];
+
+/** Amounts are paise. `bucket` is the cost-ledger line this expense was added to, so removal reverses exactly what was added. */
+export type VehicleExpense = {
+  id: string; amount: number; date: string; category: VehicleExpenseCategory; description: string; vendor: string; paymentMethod: PaymentMethod;
+  receipt?: string; recordedBy: string; recordedAt: string; bucket: keyof CostLedger;
+  voided?: { at: string; by: string; reason: string };
+};
+
+export const INSPECTION_CATEGORIES = ["Exterior", "Interior", "Engine", "Transmission", "Suspension", "Brakes", "Tyres", "Electrical systems", "Air conditioning", "Battery", "Accident or damage history", "Documentation"] as const;
+export type InspectionCategory = (typeof INSPECTION_CATEGORIES)[number];
+export type InspectionCondition = "Good" | "Fair" | "Needs repair" | "Not checked";
+export type InspectionItem = { category: InspectionCategory; condition: InspectionCondition; notes: string; photos: string[] };
+export type InspectionStatus = "Assigned" | "Completed" | "Approved" | "Rejected";
+export type Inspection = {
+  id: string; status: InspectionStatus; inspector: string; assignedBy: string; assignedAt: string;
+  items: InspectionItem[];
+  /** Repairs the inspector found necessary, with an estimate in paise. */
+  repairs: { item: string; estimate: number }[];
+  overall?: "Excellent" | "Good" | "Fair" | "Poor";
+  completedAt?: string; decidedBy?: string; decidedAt?: string; decisionNote?: string;
 };
 
 export type Sale = {
@@ -51,6 +83,10 @@ export type Sale = {
   directCosts: number;
   state: "Completed" | "Void" | "Unreconciled";
   note?: string;
+  /** Sales completed from a lead: the lead, salesperson and booking deposit already counted inside salePrice. */
+  leadId?: string;
+  salesperson?: string;
+  bookingAmount?: number;
 };
 
 export type InventoryEvent = {
@@ -213,6 +249,30 @@ export type Lead = {
   duplicateOf?: string;
   /** Website enquiries: what the customer asked for. Absent on leads added by staff. */
   enquiry?: LeadEnquiry;
+  /** Every change of the person responsible, newest first (PRD 7.5). */
+  assignments?: LeadAssignment[];
+  /** Offers and counteroffers on the linked vehicle (PRD 12.2). */
+  negotiation?: Negotiation;
+  /** The booking taken against the linked vehicle (PRD 12.3). */
+  booking?: Booking;
+};
+
+export type AssignmentMethod = "manual" | "round_robin" | "workload" | "vehicle" | "branch";
+export type LeadAssignment = { at: string; from: string; to: string; reason: string; method: AssignmentMethod; by: string };
+
+/** Amounts are paise. `minApproved` is the lowest price the salesperson may agree without an approver (floor % of landed cost). */
+export type Negotiation = {
+  vehicleId: string; asking: number | null; minApproved: number;
+  offers: { id: string; at: string; by: string; kind: "Customer offer" | "Counteroffer"; amount: number; note: string; approvedBy?: string }[];
+  agreed?: { amount: number; at: string; by: string; approvedBy?: string };
+};
+
+/** A booking is a deposit held against a vehicle. It is never revenue on its own: revenue is recorded once, by the sale. */
+export type Booking = {
+  id: string; vehicleId: string; amount: number; date: string; paymentMethod: PaymentMethod; reference: string; paymentStatus: "Received" | "Pending";
+  status: "Confirmed" | "Cancelled" | "Converted"; createdBy: string; createdAt: string;
+  cancellation?: { at: string; by: string; reason: string; refund: number };
+  saleId?: string;
 };
 
 export type WebsiteEnquiryType = "vehicle" | "callback" | "test_drive" | "price" | "sell" | "visit" | "general" | "whatsapp";

@@ -4,6 +4,7 @@ import { ist, SNAPSHOT_AT } from "../time";
 import { now } from "../clock";
 import type { WorkspaceState } from "../state";
 import { type Actor, type Result, branchGuard, fail, guard, nextId, ok, seq, trim, withAudit } from "./common";
+import { inspectionGate } from "./vehicle-ops";
 
 export type VehicleInput = {
   make: string; model: string; variant: string; year: string; fuel: Vehicle["fuel"] | ""; transmission: Vehicle["transmission"] | ""; km: string; owners: string; registration: string;
@@ -158,6 +159,8 @@ export function transitionVehicle(state: WorkspaceState, actor: Actor, id: strin
   if (transition.to === "available") {
     if (current.asking === null) fields.asking = "Set an asking price through Pricing Intelligence before making this vehicle available.";
     if (!current.hasImages && !state.live) fields.photos = "Add at least one photo before making this vehicle available.";
+    const inspection = inspectionGate(current);
+    if (inspection) fields.inspection = inspection;
     if (landedCost(current.costs) === 0) fields.costs = "Record the acquisition cost before making this vehicle available.";
     else if (current.asking !== null && current.asking > landedCost(current.costs) * 5 && (actor.role !== "owner" || trim(transition.note).length < 10)) {
       fields.note = actor.role === "owner" ? "Asking price is more than 5× the landed cost. Enter a reason (at least 10 characters) to override." : "Asking price is more than 5× the landed cost. An Owner must review it before it goes on sale.";
@@ -180,7 +183,10 @@ export function transitionVehicle(state: WorkspaceState, actor: Actor, id: strin
   }
   if (Object.keys(fields).length) return fail(422, "invalid", "Complete the transition form to continue.", { fields });
   const stamp = now();
-  const updated: Vehicle = { ...current, status: transition.to, version: current.version + 1, soldAt: transition.to === "sold" ? sale?.closedAt ?? stamp : current.soldAt, channels: transition.to === "available" ? current.channels : [] };
+  const updated: Vehicle = {
+    ...current, status: transition.to, version: current.version + 1, soldAt: transition.to === "sold" ? sale?.closedAt ?? stamp : current.soldAt, channels: transition.to === "available" ? current.channels : [],
+    statusLog: [{ at: stamp, from: current.status, to: transition.to, by: actor.name, note: trim(transition.note).slice(0, 300) || (sale ? `Sale ${sale.id}` : undefined) }, ...(current.statusLog ?? [])].slice(0, 100),
+  };
   const pausedCampaigns: string[] = [];
   const campaigns = state.campaigns.map((c) => {
     if (c.vehicleId === id && (transition.to === "reserved" || transition.to === "sold" || transition.to === "archived") && (c.status === "Active" || c.status === "Publishing" || c.status === "Approved")) {

@@ -3,6 +3,7 @@ import { LEAD_STAGES } from "../domain";
 import { now } from "../clock";
 import type { WorkspaceState } from "../state";
 import { type Actor, type Result, branchGuard, fail, guard, nextId, ok, seq, trim, withAudit } from "./common";
+import { assignmentEntry, chooseAssignee } from "./deals";
 
 export const LEAD_SOURCES = ["Website", "Website chat", "WhatsApp", "Instagram", "Search ad", "Meta ad", "Referral", "Walk-in", "Phone"] as const;
 
@@ -30,15 +31,19 @@ export function addLead(state: WorkspaceState, actor: Actor, input: LeadInput): 
   if (trim(input.contact) && !/^\+?[\d\s-]{8,15}$/.test(trim(input.contact))) fields.contact = "Enter a valid phone number, for example +91 90000 00000.";
   if (!LEAD_SOURCES.includes(input.source as (typeof LEAD_SOURCES)[number])) fields.source = "Choose where this lead came from.";
   if (!input.vehicleId) fields.vehicleId = "Choose a vehicle or Unspecified interest.";
-  if (!trim(input.owner)) fields.owner = "Assign an owner.";
+  if (!trim(input.owner)) fields.owner = "Assign an owner, or choose Automatic.";
   if (!trim(input.consentEvidence)) fields.consentEvidence = "Record how consent was captured, for example Walk-in form.";
   if (Object.keys(fields).length) return fail(422, "invalid", "Fix the highlighted fields to add this lead.", { fields });
   const stamp = now();
   const id = nextId("L", state.leads.map((l) => l.id), seq(state, 226), state.idFloor?.L);
   const vehicle = input.vehicleId === "unspecified" ? null : input.vehicleId;
+  // "auto" asks for automatic assignment; enquiries that arrive "Unassigned" use it too whenever the dealership has a method set.
+  const wantsAuto = trim(input.owner) === "auto" || trim(input.owner) === "Unassigned";
+  const choice = wantsAuto ? chooseAssignee(state, input.branchId, vehicle) : null;
+  const owner = choice?.owner ?? (wantsAuto ? "Unassigned" : trim(input.owner));
   const duplicate = trim(input.contact) ? state.leads.find((l) => l.contactFull.replace(/\D/g, "") === input.contact.replace(/\D/g, "") && l.stage !== "Lost") : undefined;
   const lead: Lead = {
-    id, name: trim(input.name) || "Unnamed lead", contactMasked: maskContact(input.contact || "000"), contactFull: trim(input.contact), vehicleId: vehicle, source: input.source, stage: "New", owner: input.owner, branchId: input.branchId,
+    id, name: trim(input.name) || "Unnamed lead", contactMasked: maskContact(input.contact || "000"), contactFull: trim(input.contact), vehicleId: vehicle, source: input.source, stage: "New", owner, branchId: input.branchId,
     createdAt: stamp, lastTouchAt: stamp, nextAction: "First response", nextActionAt: new Date(new Date(stamp).getTime() + 60 * 60_000).toISOString(), version: 1, duplicateOf: duplicate?.id,
     consent: { marketing: input.marketingConsent, service: true, evidence: trim(input.consentEvidence), capturedAt: stamp },
     campaignId: input.campaignId && state.campaigns.some((c) => c.id === input.campaignId) ? input.campaignId : undefined,
@@ -46,7 +51,14 @@ export function addLead(state: WorkspaceState, actor: Actor, input: LeadInput): 
     email: trim(input.email ?? "") || undefined, enquiry: input.enquiry,
     tasks: [{ id: `t-${id}-1`, title: trim(input.firstTask ?? "").slice(0, 80) || "First response", dueAt: new Date(new Date(stamp).getTime() + 60 * 60_000).toISOString(), done: false }],
   };
-  return ok(withAudit({ ...state, leads: [lead, ...state.leads] }, actor, "lead.created", id, `${input.source} / ${vehicle ?? "Unspecified interest"}`), { lead });
+  if (choice) {
+    lead.assignments = [assignmentEntry("Unassigned", choice.owner, choice.method, choice.reason, "Automatic assignment")];
+    lead.interactions = [{ id: `i-${id}-2`, at: stamp, type: "System", actor: "Automatic assignment", detail: `Assigned to ${choice.owner}. ${choice.reason}.` }, ...lead.interactions];
+  }
+  const policy = choice ? { ...state.policy, assignment: choice.policy } : state.policy;
+  let next = withAudit({ ...state, policy, leads: [lead, ...state.leads] }, actor, "lead.created", id, `${input.source} / ${vehicle ?? "Unspecified interest"}`);
+  if (choice) next = withAudit(next, actor, "lead.assigned", id, `${choice.owner} (${choice.reason})`);
+  return ok(next, { lead });
 }
 
 /** Stage validation applies in the dropdown and on drag: Won requires a reconciled sale linkage; Lost requires a reason. */
@@ -170,13 +182,25 @@ export function toggleTask(state: WorkspaceState, actor: Actor, id: string, task
   return ok({ ...state, leads: state.leads.map((l) => (l.id === id ? updated : l)) }, { lead: updated });
 }
 
-export function assignLead(state: WorkspaceState, actor: Actor, id: string, owner: string): Result<{ lead: Lead }> {
+/** Manual (re)assignment. Keeps who had it, who has it now, when, why and who changed it (PRD 7.5). The new owner must work at the lead's branch. */
+export function assignLead(state: WorkspaceState, actor: Actor, id: string, owner: string, reason = ""): Result<{ lead: Lead }> {
   const denied = guard(actor, "leads.edit");
   if (denied) return denied;
   const lead = state.leads.find((l) => l.id === id);
-  if (!lead) return fail(404, "not_found", "Record not found.");
-  const updated: Lead = { ...lead, owner, version: lead.version + 1 };
-  return ok(withAudit({ ...state, leads: state.leads.map((l) => (l.id === id ? updated : l)) }, actor, "lead.assigned", id, owner), { lead: updated });
+  if (!lead || !actor.branchIds.includes(lead.branchId)) return fail(404, "not_found", "Record not found.");
+  const to = trim(owner);
+  if (!to) return fail(422, "invalid", "Choose who should handle this lead.", { fields: { owner: "Choose a person." } });
+  if (to !== "Unassigned" && state.team.length && !state.team.some((m) => m.name === to && m.status === "Active" && m.branchIds.includes(lead.branchId))) {
+    return fail(422, "invalid", `${to} does not work at this lead's branch.`, { fields: { owner: "Not a member of this branch." } });
+  }
+  if (to === lead.owner) return ok(state, { lead });
+  const why = trim(reason).slice(0, 200) || "Reassigned";
+  const stamp = now();
+  const updated: Lead = {
+    ...lead, owner: to, version: lead.version + 1, assignments: [assignmentEntry(lead.owner, to, "manual", why, actor.name), ...(lead.assignments ?? [])].slice(0, 50),
+    interactions: [{ id: `i-${id}-${lead.interactions.length + 1}`, at: stamp, type: "System", actor: actor.name, detail: `Assigned ${lead.owner} → ${to}. ${why}.` }, ...lead.interactions],
+  };
+  return ok(withAudit({ ...state, leads: state.leads.map((l) => (l.id === id ? updated : l)) }, actor, "lead.assigned", id, `${lead.owner} → ${to}: ${why}`), { lead: updated });
 }
 
 /** Duplicate suggestions open a side-by-side preview. Merge needs an explicit primary record and keeps a reversible audit; it is never silent. */

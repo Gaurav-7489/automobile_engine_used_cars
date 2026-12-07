@@ -8,6 +8,7 @@ import { formatShortDateTime } from "@/lib/format";
 import { call } from "../admin/shared";
 import { Dialog } from "../overlay";
 import { RemotePanel } from "../panel";
+import { AssignmentSettings } from "../leads/deal-panel";
 import { useToast } from "../toast";
 import { Badge, Button, Check, EmptyState, FormSummary, Notice, PageHead, SelectField, TextField } from "../ui";
 import { useRemote } from "../use-remote";
@@ -51,6 +52,7 @@ export function AutomationsPage() {
       <RemotePanel title="Automations" remote={remote} rows={5}>
         {remote.data ? (
           <>
+            <AssignmentSettings />
             <section className="card stack" aria-labelledby="ar-h">
               <h2 className="h2" id="ar-h">Rules</h2>
               {!remote.data.rules.length ? <EmptyState title="No rules yet" actions={manage ? <Button variant="primary" onClick={() => setEditing(blank())}>Create the first rule</Button> : undefined}>Rules create a follow-up task when a lead is added or reaches a stage.</EmptyState> : (
