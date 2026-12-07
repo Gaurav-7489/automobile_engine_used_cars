@@ -5,7 +5,7 @@ import type { SqlClient } from "./db";
  * Customer conversations with the dealership: every message from the customer, the AI agent and the team, kept per dealership
  * and linked to the lead it produced. This is the log the team and management read; nothing is answered off the record.
  */
-export type Channel = "website" | "whatsapp" | "instagram";
+export type Channel = "website" | "whatsapp" | "instagram" | "phone";
 export type ConversationStatus = "ai" | "team" | "closed";
 /** "system" entries record handoffs and who holds the conversation (PRD 9.6). The customer never sees them. */
 export type ConvMessage = { id: string; at: string; from: "customer" | "ai" | "team" | "system"; text: string; by?: string };
@@ -15,8 +15,8 @@ export type Conversation = {
   status: ConversationStatus; messages: ConvMessage[]; unread: boolean; createdAt: string; updatedAt: string;
 };
 
-export const CHANNELS: Channel[] = ["website", "whatsapp", "instagram"];
-export const CHANNEL_LABEL: Record<Channel, string> = { website: "Website chat", whatsapp: "WhatsApp", instagram: "Instagram" };
+export const CHANNELS: Channel[] = ["website", "whatsapp", "instagram", "phone"];
+export const CHANNEL_LABEL: Record<Channel, string> = { website: "Website chat", whatsapp: "WhatsApp", instagram: "Instagram", phone: "Phone call" };
 export const MAX_KEPT_MESSAGES = 200;
 export const contactKey = (channel: Channel, raw: string) => createHash("sha256").update(`${channel}:${raw}`).digest("hex");
 export const cleanText = (s: unknown, max = 1000) => (typeof s === "string" ? s.replace(/[\u0000-\u0008\u000b-\u001f\u007f]+/g, " ").trim().slice(0, max) : "");

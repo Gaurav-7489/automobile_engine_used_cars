@@ -5,7 +5,7 @@ import type { WorkspaceState } from "../state";
 import { type Actor, type Result, branchGuard, fail, guard, nextId, ok, seq, trim, withAudit } from "./common";
 import { assignmentEntry, chooseAssignee } from "./deals";
 
-export const LEAD_SOURCES = ["Website", "Website chat", "WhatsApp", "Instagram", "Search ad", "Meta ad", "Referral", "Walk-in", "Phone"] as const;
+export const LEAD_SOURCES = ["Website", "Website chat", "WhatsApp", "Instagram", "Search ad", "Meta ad", "Referral", "Walk-in", "Phone", "OLX", "CarDekho", "CarWale", "Quikr", "Other marketplace"] as const;
 
 export type LeadInput = {
   name: string; contact: string; source: string; vehicleId: string; owner: string; branchId: string; consentEvidence: string; marketingConsent: boolean;
@@ -180,6 +180,28 @@ export function toggleTask(state: WorkspaceState, actor: Actor, id: string, task
   const stamp = now();
   const updated: Lead = { ...lead, tasks: lead.tasks.map((t) => (t.id === taskId ? (t.done ? { ...t, done: false, doneAt: undefined, doneBy: undefined } : { ...t, done: true, doneAt: stamp, doneBy: actor.name }) : t)) };
   return ok({ ...state, leads: state.leads.map((l) => (l.id === id ? updated : l)) }, { lead: updated });
+}
+
+/**
+ * Schedules a follow-up on a lead for a set date and time (PRD 7, Scenario D step 1). It appears in the lead's tasks and, once
+ * due, in the overdue view and alerts like any other task.
+ */
+export function addFollowUp(state: WorkspaceState, actor: Actor, id: string, input: { title: string; dueAt: string }): Result<{ lead: Lead }> {
+  const denied = guard(actor, "leads.contact");
+  if (denied) return denied;
+  const lead = state.leads.find((l) => l.id === id);
+  if (!lead || !actor.branchIds.includes(lead.branchId)) return fail(404, "not_found", "Record not found.");
+  const title = trim(input.title).slice(0, 160);
+  const due = Date.parse(input.dueAt);
+  const fields: Record<string, string> = {};
+  if (!title) fields.title = "Say what needs doing.";
+  if (!Number.isFinite(due)) fields.dueAt = "Choose when.";
+  else if (due < Date.parse(now()) - 5 * 60_000) fields.dueAt = "Choose a time from now on.";
+  if (Object.keys(fields).length) return fail(422, "invalid", "Check the highlighted fields.", { fields });
+  const dueAt = new Date(due).toISOString();
+  const task = { id: `t-${id}-${lead.tasks.length + 1}`, title, dueAt, done: false };
+  const updated: Lead = { ...lead, version: lead.version + 1, nextAction: title, nextActionAt: dueAt, nextActionTone: "neutral", tasks: [...lead.tasks, task] };
+  return ok(withAudit({ ...state, leads: state.leads.map((l) => (l.id === id ? updated : l)) }, actor, "lead.follow_up_scheduled", id, `${title} at ${dueAt}`), { lead: updated });
 }
 
 /** Manual (re)assignment. Keeps who had it, who has it now, when, why and who changed it (PRD 7.5). The new owner must work at the lead's branch. */

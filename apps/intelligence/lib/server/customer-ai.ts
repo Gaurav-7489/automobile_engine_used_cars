@@ -21,7 +21,7 @@ import { enterLive, runCommandsIn } from "./workspace";
  * What it does when information is missing or out of date, how it hands over, and what it will not discuss are fixed in the
  * instructions below (the playbook's verification item V-04), and tested in tests/intelligence-prod/engagement.test.ts.
  */
-const SOURCE: Record<Channel, string> = { website: "Website chat", whatsapp: "WhatsApp", instagram: "Instagram" };
+const SOURCE: Record<Channel, string> = { website: "Website chat", whatsapp: "WhatsApp", instagram: "Instagram", phone: "Phone" };
 const HISTORY = 20;
 const MAX_TURNS = 8;
 
@@ -50,10 +50,10 @@ Handing over to a person:
 
 Style: short, warm and plain, like a helpful showroom executive on chat. One to four short sentences. Prices in lakh (₹14.5 lakh). Mention the car's page link when you share a car. Reply in the language the customer writes in.`;
 
-type Ctx = { tenantId: string; conv: Conversation; origin: string; handedOver: boolean; leadId: string | null };
+export type Ctx = { tenantId: string; conv: Conversation; origin: string; handedOver: boolean; leadId: string | null };
 
 const noInput = { type: "object" as const, properties: {}, required: [], additionalProperties: false };
-const TOOLS: ToolSpec[] = [
+export const TOOLS: ToolSpec[] = [
   {
     name: "find_cars",
     description: "Search this dealership's cars currently listed for sale. Returns up to 8 cars with price, kilometres, fuel, transmission, city, availability and a page link.",
@@ -89,14 +89,14 @@ async function firstBranch(c: SqlClient, tenantId: string, stock: string | null)
 }
 
 /** Turns a conversation into a CRM lead (or reuses the one it already has), with the vehicle attached and the transcript as its first note. */
-export async function leadForConversation(c: SqlClient, tenantId: string, conv: Conversation, input: { name: string; phone: string; reason: string }): Promise<string | null> {
+export async function leadForConversation(c: SqlClient, tenantId: string, conv: Conversation, input: { name: string; phone: string; reason: string; firstTask?: string; consent?: string }): Promise<string | null> {
   if (conv.leadId) return conv.leadId;
   const place = await firstBranch(c, tenantId, conv.vehicleStockId);
   const transcript = conv.messages.filter((m) => m.from !== "system").slice(-8).map((m) => `${m.from === "customer" ? "Customer" : m.from === "ai" ? "AI" : "Team"}: ${m.text}`).join(" / ");
   const actor: Principal = { userId: WEBSITE_ACTOR_ID, tenantId, name: SOURCE[conv.channel], email: "", role: "manager", dealershipIds: [place.dealershipId], locationIds: [place.branchId] };
   const outcome = await runCommandsIn(c, actor, [{ name: "addLead", args: [{
     name: input.name || conv.contactName || `${CHANNEL_LABEL[conv.channel]} customer`, contact: input.phone, source: SOURCE[conv.channel], vehicleId: place.stock ?? "unspecified", owner: "Unassigned", branchId: place.branchId,
-    consentEvidence: `Customer contacted the dealership on ${CHANNEL_LABEL[conv.channel]} (conversation ${conv.id}), ${new Date().toISOString().slice(0, 10)}`, marketingConsent: false,
+    consentEvidence: input.consent ?? `Customer contacted the dealership on ${CHANNEL_LABEL[conv.channel]} (conversation ${conv.id}), ${new Date().toISOString().slice(0, 10)}`, marketingConsent: false, firstTask: input.firstTask,
     note: `${CHANNEL_LABEL[conv.channel]} conversation ${conv.id}: ${input.reason}. Transcript: ${transcript}`.slice(0, 600),
   }] }], false);
   if (!outcome.ok) { console.error(JSON.stringify({ event: "conversation_lead_failure", code: outcome.code, message: outcome.message })); return null; }
@@ -106,9 +106,10 @@ export async function leadForConversation(c: SqlClient, tenantId: string, conv: 
   return lead.id;
 }
 
-const validMobile = (s: string) => { const d = s.replace(/\D/g, ""); return d.length === 10 ? `+91 ${d.slice(0, 5)} ${d.slice(5)}` : d.length === 12 && d.startsWith("91") ? `+91 ${d.slice(2, 7)} ${d.slice(7)}` : null; };
+export const validMobile = (s: string) => { const d = s.replace(/\D/g, ""); return d.length === 10 ? `+91 ${d.slice(0, 5)} ${d.slice(5)}` : d.length === 12 && d.startsWith("91") ? `+91 ${d.slice(2, 7)} ${d.slice(7)}` : null; };
 
-async function runTool(ctx: Ctx, name: string, input: Record<string, unknown>): Promise<unknown> {
+/** One tool call from the customer agent, on chat or on a phone call. Every answer comes from the dealership's live records. */
+export async function runTool(ctx: Ctx, name: string, input: Record<string, unknown>): Promise<unknown> {
   const link = (stock: string) => `${ctx.origin}/l/${ctx.tenantId}/${encodeURIComponent(stock.toLowerCase())}`;
   if (name === "find_cars") {
     const inv = await readPublicInventory(ctx.tenantId, { q: cleanText(input.query, 60), fuel: cleanText(input.fuel, 20) || undefined, sort: "price-asc" });
@@ -138,7 +139,7 @@ async function runTool(ctx: Ctx, name: string, input: Record<string, unknown>): 
     const known = ctx.conv.contactPhone || (ctx.conv.channel === "whatsapp" ? ctx.conv.contactRef : "");
     const phone = validMobile(cleanText(input.mobile, 20)) ?? (known ? validMobile(known) ?? "" : "");
     const customerName = cleanText(input.name, 80) || ctx.conv.contactName;
-    if (ctx.conv.channel === "website" && (!phone || customerName.length < 2)) return { done: false, needed: "Ask the customer for their name and 10-digit mobile number, then call hand_to_team again." };
+    if ((ctx.conv.channel === "website" || ctx.conv.channel === "phone") && (!phone || customerName.length < 2)) return { done: false, needed: "Ask the customer for their name and 10-digit mobile number, then call hand_to_team again." };
     const leadId = await tenantTx(ctx.tenantId, async (c) => {
       const id = await leadForConversation(c, ctx.tenantId, ctx.conv, { name: customerName, phone, reason });
       await appendMessages(c, ctx.tenantId, ctx.conv.id, [handoffNote(reason)], { status: "team", unread: true, leadId: id ?? undefined, name: customerName, phone });

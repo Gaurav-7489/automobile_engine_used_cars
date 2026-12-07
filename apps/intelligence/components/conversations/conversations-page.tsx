@@ -10,7 +10,7 @@ import { useToast } from "../toast";
 import { Badge, Button, EmptyState, ErrorPanel, PageHead, PanelSkeleton, Tabs } from "../ui";
 import { useScopedHref, useUrlState, useWorkspace } from "../workspace";
 
-const LABEL = { website: "Website chat", whatsapp: "WhatsApp", instagram: "Instagram" } as const;
+const LABEL = { website: "Website chat", whatsapp: "WhatsApp", instagram: "Instagram", phone: "Phone call" } as const;
 const STATUS = { ai: { label: "AI replying", tone: "accent" }, team: { label: "Team", tone: "warn" }, closed: { label: "Closed", tone: "neutral" } } as const;
 
 /** Every customer conversation in one list. Open one to read it, reply on the customer's channel, or take it over from the AI. */
@@ -81,8 +81,8 @@ export function ConversationsPage() {
                 </div>
                 <div className="row-flex">
                   {conv.leadId ? <Link className="btn btn-sm" href={href(`/app/leads/${conv.leadId}`)}>Lead {conv.leadId}</Link> : can("leads.edit") ? <Button size="sm" loading={busy} onClick={() => act("lead")}>Add as lead</Button> : null}
-                  {conv.status === "ai" && can("leads.contact") ? <Button size="sm" onClick={() => act("take")}>Take over</Button> : null}
-                  {conv.status === "team" && can("leads.contact") ? <Button size="sm" variant="ghost" onClick={() => act("return")}>Let AI reply</Button> : null}
+                  {conv.status === "ai" && conv.channel !== "phone" && can("leads.contact") ? <Button size="sm" onClick={() => act("take")}>Take over</Button> : null}
+                  {conv.status === "team" && conv.channel !== "phone" && can("leads.contact") ? <Button size="sm" variant="ghost" onClick={() => act("return")}>Let AI reply</Button> : null}
                   {conv.status !== "closed" && can("leads.contact") ? <Button size="sm" variant="ghost" onClick={() => act("close")}>Close</Button> : null}
                 </div>
               </div>
@@ -94,7 +94,7 @@ export function ConversationsPage() {
                   </div>
                 ))}
               </div>
-              {can("leads.contact") && conv.status !== "closed" ? (
+              {conv.channel === "phone" ? <p className="meta">A phone call cannot be answered in writing. {conv.contactPhone ? <>Call the customer back on <a href={`tel:${conv.contactPhone.replace(/\s/g, "")}`}>{conv.contactPhone}</a>, then log the outcome on the lead and close this call.</> : "The caller's number was withheld."}</p> : can("leads.contact") && conv.status !== "closed" ? (
                 <form className="chat-form" onSubmit={async (e) => { e.preventDefault(); if (reply.trim() && (await act("reply", reply.trim()))) setReply(""); }}>
                   <label className="sr-only" htmlFor="conv-reply">Reply</label>
                   <textarea id="conv-reply" className="input chat-input" rows={1} maxLength={1000} placeholder={`Reply on ${LABEL[conv.channel]}`} value={reply} onChange={(e) => setReply(e.target.value)} />

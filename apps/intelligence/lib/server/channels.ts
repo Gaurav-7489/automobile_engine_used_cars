@@ -21,7 +21,8 @@ export async function readChannels(c: SqlClient, tenantId: string): Promise<Chan
     const r = rows.find((x) => x.channel === channel);
     return {
       channel, label: CHANNEL_LABEL[channel], enabled: Boolean(r?.enabled), externalId: String(r?.external_id ?? ""), displayName: String(r?.display_name ?? ""),
-      configured: channel === "website" ? true : Boolean(r?.external_id && r?.has_token), updatedAt: r?.updated_at ? new Date(String(r.updated_at)).toISOString() : null,
+      // The phone agent runs on VandLabs' voice account, so it needs only its agent id; WhatsApp and Instagram need the dealer's token.
+      configured: channel === "website" ? true : channel === "phone" ? Boolean(r?.external_id) : Boolean(r?.external_id && r?.has_token), updatedAt: r?.updated_at ? new Date(String(r.updated_at)).toISOString() : null,
     };
   });
 }
@@ -35,7 +36,7 @@ export async function websiteChatEnabled(tenantId: string): Promise<boolean> {
   }
 }
 
-export async function tenantForChannel(channel: "whatsapp" | "instagram", externalId: string): Promise<string | null> {
+export async function tenantForChannel(channel: "whatsapp" | "instagram" | "phone" | "email", externalId: string): Promise<string | null> {
   const row = (await plain((c) => c.query("SELECT intelligence_ai_channel_tenant($1, $2) AS t", [channel, externalId]))).rows[0] as { t: string | null } | undefined;
   return row?.t ?? null;
 }
@@ -61,12 +62,19 @@ export async function checkChannel(channel: "whatsapp" | "instagram", externalId
   }
 }
 
-export type ChannelUpdate = { channel: Channel; enabled: boolean; externalId?: string; token?: string };
+export type ChannelUpdate = { channel: Channel; enabled: boolean; externalId?: string; token?: string; displayName?: string };
 
 export async function saveChannel(principal: Principal, update: ChannelUpdate): Promise<{ ok: true; channels: ChannelState[] } | { ok: false; message: string }> {
   if (!canManageChannels(principal)) return { ok: false, message: "Only an owner or manager can change customer messaging." };
   let externalId = "", displayName = "", cipher: string | null = null;
-  if (update.channel !== "website") {
+  if (update.channel === "phone") {
+    // The AI voice agent (PRD 10): its id at the voice provider, and the dealership number customers call, shown to the team.
+    const current = (await tenantTx(principal.tenantId, (c) => c.query("SELECT external_id, display_name FROM intelligence_ai_channels WHERE tenant_id = $1 AND channel = 'phone'", [principal.tenantId]))).rows[0] as Record<string, unknown> | undefined;
+    externalId = (update.externalId ?? String(current?.external_id ?? "")).trim();
+    displayName = (update.displayName ?? String(current?.display_name ?? "")).trim().slice(0, 40);
+    if (update.enabled && !/^[A-Za-z0-9_-]{6,80}$/.test(externalId)) return { ok: false, message: "Enter the voice agent ID VandLabs gave you." };
+    if (update.enabled && !/^\+?[\d\s-]{8,16}$/.test(displayName)) return { ok: false, message: "Enter the phone number customers call." };
+  } else if (update.channel !== "website") {
     const current = (await tenantTx(principal.tenantId, (c) => c.query("SELECT external_id, token_cipher, display_name FROM intelligence_ai_channels WHERE tenant_id = $1 AND channel = $2", [principal.tenantId, update.channel]))).rows[0] as Record<string, unknown> | undefined;
     externalId = (update.externalId ?? String(current?.external_id ?? "")).trim();
     const token = update.token?.trim() || (await open(current?.token_cipher as string | null)) || "";
@@ -95,7 +103,7 @@ export async function saveChannel(principal: Principal, update: ChannelUpdate): 
   }
 }
 
-async function channelToken(tenantId: string, channel: "whatsapp" | "instagram"): Promise<{ externalId: string; token: string } | null> {
+async function channelToken(tenantId: string, channel: "whatsapp" | "instagram" | "phone"): Promise<{ externalId: string; token: string } | null> {
   const row = (await tenantTx(tenantId, (c) => c.query("SELECT external_id, token_cipher FROM intelligence_ai_channels WHERE tenant_id = $1 AND channel = $2 AND enabled", [tenantId, channel]))).rows[0] as Record<string, unknown> | undefined;
   const token = row ? await open(row.token_cipher as string | null) : null;
   return row && token ? { externalId: String(row.external_id), token } : null;
@@ -104,6 +112,7 @@ async function channelToken(tenantId: string, channel: "whatsapp" | "instagram")
 /** Sends a text reply on WhatsApp or Instagram. The website chat needs no send: the customer's page reads the conversation. */
 export async function sendOnChannel(tenantId: string, channel: Channel, to: string, text: string): Promise<boolean> {
   if (channel === "website" || !to) return true;
+  if (channel === "phone") return false; // A call cannot be answered in writing: the team calls the customer back.
   const access = await channelToken(tenantId, channel);
   if (!access) return false;
   const body = channel === "whatsapp"

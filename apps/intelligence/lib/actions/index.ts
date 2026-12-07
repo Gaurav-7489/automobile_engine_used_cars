@@ -59,6 +59,7 @@ export const retryMessage = record("retryMessage", leadsRaw.retryMessage);
 export const scheduleAppointment = record("scheduleAppointment", leadsRaw.scheduleAppointment);
 export const cancelAppointment = record("cancelAppointment", leadsRaw.cancelAppointment);
 export const toggleTask = record("toggleTask", leadsRaw.toggleTask);
+export const addFollowUp = record("addFollowUp", leadsRaw.addFollowUp);
 export const assignLead = record("assignLead", leadsRaw.assignLead);
 export const mergeLeads = record("mergeLeads", leadsRaw.mergeLeads);
 export const recordVehicleExpense = record("recordVehicleExpense", vehicleOpsRaw.recordVehicleExpense);

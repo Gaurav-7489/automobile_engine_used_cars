@@ -93,7 +93,7 @@ const NEEDS: Record<string, Extractor> = {
   },
   changeStage: (a, _s, n) => { lead(n, a[0]); const sale = str((a[3] as { saleId?: unknown } | undefined)?.saleId); if (sale) n.sales.add(sale); },
   logOutcome: (a, _s, n) => lead(n, a[0]), sendMessage: (a, _s, n) => lead(n, a[0]), retryMessage: (a, _s, n) => lead(n, a[0]), cancelAppointment: (a, _s, n) => lead(n, a[0]),
-  toggleTask: (a, _s, n) => lead(n, a[0]), assignLead: (a, _s, n) => lead(n, a[0]),
+  toggleTask: (a, _s, n) => lead(n, a[0]), addFollowUp: (a, _s, n) => lead(n, a[0]), assignLead: (a, _s, n) => lead(n, a[0]),
   scheduleAppointment: (a, _s, n) => {
     lead(n, a[0]);
     const i = a[1] as { date?: unknown; time?: unknown } | undefined;

@@ -71,6 +71,7 @@ export const COMMANDS: Record<string, Entry> = {
   scheduleAppointment: { run: withActor(leads.scheduleAppointment) },
   cancelAppointment: { run: withActor(leads.cancelAppointment) },
   toggleTask: { run: withActor(leads.toggleTask) },
+  addFollowUp: { run: withActor(leads.addFollowUp) },
   assignLead: { run: withActor(leads.assignLead) },
   mergeLeads: { run: withActor(leads.mergeLeads) },
   recordVehicleExpense: { run: withActor(vehicleOps.recordVehicleExpense) },

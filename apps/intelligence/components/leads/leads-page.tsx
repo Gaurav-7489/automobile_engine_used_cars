@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
-import { addLead, assignLead, cancelAppointment, canMessage, changeStage, LEAD_SOURCES, leadsForExport, logOutcome, mergeLeads, retryMessage, scheduleAppointment, sendMessage, toggleTask } from "@/lib/actions";
+import { addFollowUp, addLead, assignLead, cancelAppointment, canMessage, changeStage, LEAD_SOURCES, leadsForExport, logOutcome, mergeLeads, retryMessage, scheduleAppointment, sendMessage, toggleTask } from "@/lib/actions";
 import { LEAD_STAGES, type Lead, type LeadStage, type Sale, type Vehicle } from "@/lib/domain";
 import { downloadCsv } from "@/lib/export";
 import { formatDateTime, formatMoney, formatShortDateTime, MISSING, relativeAge } from "@/lib/format";
@@ -333,6 +333,7 @@ function LeadDrawer({ lead, onClose }: { lead: Lead; onClose: () => void }) {
       <AssignmentHistory lead={lead} />
       <section aria-labelledby="tasks-h"><h3 className="h3" id="tasks-h">Tasks</h3>
         {lead.tasks.length ? <ul className="stack-sm" style={{ listStyle: "none", margin: "8px 0 0", padding: 0 }}>{lead.tasks.map((t) => <li key={t.id}><Check label={<span style={t.done ? { textDecoration: "line-through" } : undefined}>{t.title} <span className="meta">/ due {formatShortDateTime(t.dueAt)}{t.done ? ` / done by ${t.doneBy}` : ""}</span></span>} checked={t.done} onChange={() => { const r = run((s, a) => toggleTask(s, a, lead.id, t.id)); if (r.ok) toast(t.done ? "Task reopened." : "Task completed.", "ok"); }} disabled={!can("leads.edit")} /></li>)}</ul> : <p className="muted">No tasks.</p>}
+        {can("leads.contact") && lead.stage !== "Won" && lead.stage !== "Lost" ? <FollowUpForm lead={lead} /> : null}
       </section>
 
       <section aria-labelledby="appt-h"><div className="spread"><h3 className="h3" id="appt-h">Appointment</h3><Button size="sm" onClick={() => setApptOpen(true)} disabled={!can("leads.edit")}>{lead.appointment && lead.appointment.status !== "Cancelled" ? "Reschedule" : "Schedule"}</Button></div>
@@ -371,6 +372,27 @@ function StageSelect({ lead }: { lead: Lead }) {
       }}>{LEAD_STAGES.map((s) => <option key={s}>{s}</option>)}</select>
       <StageDialog pending={pending ? { lead, stage: pending } : null} onClose={() => setPending(null)} />
     </>
+  );
+}
+
+/** Schedule the next follow-up for a set date and time. */
+function FollowUpForm({ lead }: { lead: Lead }) {
+  const { run } = useWorkspace();
+  const toast = useToast();
+  const [open, setOpen] = useState(false);
+  const [title, setTitle] = useState("Call back");
+  const [when, setWhen] = useState("");
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  if (!open) return <div className="mt-2"><Button size="sm" onClick={() => { setOpen(true); setErrors({}); }}>Schedule a follow-up</Button></div>;
+  return (
+    <div className="form-grid mt-2">
+      <TextField label="Follow-up" value={title} onChange={(e) => setTitle(e.target.value)} error={errors.title} />
+      <TextField label="When" type="datetime-local" value={when} onChange={(e) => setWhen(e.target.value)} error={errors.dueAt} />
+      <div className="row-flex" style={{ alignSelf: "end" }}>
+        <Button size="sm" variant="primary" onClick={() => { const r = run((s, a) => addFollowUp(s, a, lead.id, { title, dueAt: when ? new Date(when).toISOString() : "" })); setErrors(r.ok ? {} : r.fields ?? {}); if (r.ok) { toast("Follow-up scheduled.", "ok"); setOpen(false); setWhen(""); } }}>Save</Button>
+        <Button size="sm" onClick={() => setOpen(false)}>Cancel</Button>
+      </div>
+    </div>
   );
 }
 
