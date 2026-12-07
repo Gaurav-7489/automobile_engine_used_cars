@@ -51,6 +51,7 @@ export const COMMANDS: Record<string, Entry> = {
   approveCampaign: { run: withActor(campaigns.approveCampaign) },
   publishCampaign: { run: withActor(campaigns.publishCampaign) },
   pauseCampaign: { run: withActor(campaigns.pauseCampaign) },
+  recordCampaignResults: { run: withActor(campaigns.recordCampaignResults) },
   resumeCampaign: { run: withActor(campaigns.resumeCampaign) },
   discardCampaign: { run: withActor(campaigns.discardCampaign) },
   withdrawCampaign: { run: withActor(campaigns.withdrawCampaign) },

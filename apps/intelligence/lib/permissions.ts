@@ -74,6 +74,7 @@ export const NAV: NavItem[] = [
   { key: "state-prices", label: "Prices by state", short: "States", href: "/app/state-prices", icon: "columns", group: "Stock", needs: "market.view", parent: "market", tab: "By state" },
   { key: "acquisition", label: "Buying", short: "Buying", href: "/app/acquisition", icon: "map", group: "Stock", needs: "acquisition.review", feature: "acquisition" },
   { key: "leads", label: "Customers", short: "Leads", href: "/app/leads", icon: "users", group: "Sales", needs: "leads.view", feature: "leads", tab: "Leads" },
+  { key: "customers", label: "Customer profiles", short: "People", href: "/app/customers", icon: "users", group: "Sales", needs: "leads.view", feature: "leads", parent: "leads", tab: "Customers" },
   { key: "conversations", label: "Conversations", short: "Chats", href: "/app/conversations", icon: "message", group: "Sales", needs: "leads.view", feature: "leads", parent: "leads", tab: "Conversations" },
   { key: "automations", label: "Follow-up rules", short: "Rules", href: "/app/automations", icon: "zap", group: "Sales", needs: "automations.view", feature: "automations", parent: "leads", tab: "Follow-up rules" },
   { key: "advertising", label: "Advertising", short: "Ads", href: "/app/advertising", icon: "megaphone", group: "Sales", needs: "campaign.view", feature: "advertising" },

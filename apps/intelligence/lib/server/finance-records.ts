@@ -4,7 +4,7 @@ import { tenantTx, type SqlClient } from "./db";
 import type { Principal } from "./identity";
 import { SALES_EFFECTIVE } from "./read-queries";
 import { writeAudit } from "./workspace-audit";
-import { ENTRY_KINDS, EXPENSE_CATEGORIES, INVESTOR_KINDS, type Expense, type Investor, type InvestorEntry, type MonthFinance } from "../finance-shared";
+import { ARRANGEMENTS, ENTRY_KINDS, EXPENSE_CATEGORIES, INVESTOR_KINDS, settlementFor, type Arrangement, type Expense, type InvestmentView, type Investor, type InvestorEntry, type MonthFinance, type Settlement, type VehicleInvestment } from "../finance-shared";
 
 export * from "../finance-shared";
 
@@ -114,11 +114,40 @@ export async function deleteExpense(principal: Principal, id: string): Promise<b
 const toInvestor = (r: Record<string, unknown>): Investor => ({
   id: String(r.investor_id), name: String(r.name), kind: String(r.kind), phone: String(r.phone), email: String(r.email), agreement: String(r.agreement), notes: String(r.notes),
   entries: (r.entries as InvestorEntry[]) ?? [], archived: Boolean(r.archived), updatedAt: new Date(String(r.updated_at)).toISOString(),
+  investments: ((r.investments as VehicleInvestment[]) ?? []).map((i) => ({ ...i, vehicle: i.vehicleId, vehicleStatus: "", due: null })),
+});
+
+type VehicleFacts = { label: string; status: string; sale: { saleId: string; salePrice: number; totalInvestment: number } | null };
+
+/** The vehicles behind a set of investments, each with its completed sale if it has one (the effective sale, as reports use). */
+async function vehicleFacts(c: SqlClient, tenantId: string, stockIds: string[]): Promise<Map<string, VehicleFacts>> {
+  const out = new Map<string, VehicleFacts>();
+  if (!stockIds.length) return out;
+  const vehicles = (await c.query("SELECT stock_id, status, year, make, model FROM intelligence_vehicle_index WHERE tenant_id = $1 AND stock_id = ANY($2::text[])", [tenantId, stockIds])).rows as Record<string, unknown>[];
+  for (const v of vehicles) out.set(String(v.stock_id), { label: `${v.year} ${v.make} ${v.model}`, status: String(v.status), sale: null });
+  const sales = (await c.query(`SELECT * FROM (${SALES_EFFECTIVE}) s WHERE s.state = 'Completed' AND s.vehicle_stock_id = ANY($2::text[]) ORDER BY s.closed_at DESC`, [tenantId, stockIds])).rows as Record<string, unknown>[];
+  for (const s of sales) {
+    const f = out.get(String(s.vehicle_stock_id));
+    if (f && !f.sale) f.sale = { saleId: String(s.sale_id), salePrice: Number(s.price_paise), totalInvestment: Number(s.landed_paise) };
+  }
+  return out;
+}
+
+const withFacts = (inv: Investor, facts: Map<string, VehicleFacts>): Investor => ({
+  ...inv,
+  investments: inv.investments.map((i): InvestmentView => {
+    const f = facts.get(i.vehicleId);
+    return { ...i, vehicle: f ? `${i.vehicleId} · ${f.label}` : i.vehicleId, vehicleStatus: f?.status ?? "unknown", due: i.status === "Active" && f?.sale ? settlementFor(i, f.sale) : null };
+  }),
 });
 
 export async function listInvestors(principal: Principal): Promise<Investor[] | null> {
   if (!can(principal.role, "investors.view")) return null;
-  return tenantTx(principal.tenantId, async (c) => ((await c.query("SELECT * FROM intelligence_investors WHERE tenant_id = $1 ORDER BY archived, name", [principal.tenantId])).rows as Record<string, unknown>[]).map(toInvestor));
+  return tenantTx(principal.tenantId, async (c) => {
+    const list = ((await c.query("SELECT * FROM intelligence_investors WHERE tenant_id = $1 ORDER BY archived, name", [principal.tenantId])).rows as Record<string, unknown>[]).map(toInvestor);
+    const facts = await vehicleFacts(c, principal.tenantId, [...new Set(list.flatMap((i) => i.investments.map((x) => x.vehicleId)))]);
+    return list.map((i) => withFacts(i, facts));
+  });
 }
 
 export type InvestorInput = { id?: unknown; name?: unknown; kind?: unknown; phone?: unknown; email?: unknown; agreement?: unknown; notes?: unknown; archived?: unknown };
@@ -164,4 +193,79 @@ export async function addInvestorEntry(principal: Principal, investorId: string,
   return done ? { ok: true } : { ok: false, status: 404, message: "Investor not found." };
 }
 
+type Fail = { ok: false; status: number; message: string; fields?: Record<string, string> };
+const rupeesToPaise = (v: unknown) => { const n = Number(String(v ?? "").replace(/[,₹\s]/g, "")); return Number.isFinite(n) ? Math.round(n * 100) : NaN; };
 
+export type InvestmentInput = { vehicleId?: unknown; amount?: unknown; on?: unknown; arrangement?: unknown; sharePercent?: unknown; fixedReturn?: unknown; bearsLoss?: unknown; allocationPercent?: unknown; note?: unknown };
+
+/**
+ * Records an investor's contribution to one vehicle with the terms agreed for it (PRD 14.2). The vehicle must be in stock
+ * (not sold or archived). The contribution also appears in the investor's money-in history.
+ */
+export async function addInvestment(principal: Principal, investorId: string, input: InvestmentInput): Promise<{ ok: true; id: string } | Fail> {
+  if (!can(principal.role, "investors.manage")) return { ok: false, status: 403, message: "Only an owner or finance can change investor records." };
+  const fields: Record<string, string> = {};
+  const vehicleId = clean(input.vehicleId, 40).toUpperCase();
+  const amount = rupeesToPaise(input.amount);
+  const on = clean(input.on, 10);
+  const arrangement = clean(input.arrangement, 20) as Arrangement;
+  const sharePercent = Number(input.sharePercent ?? 0);
+  const fixedReturn = arrangement === "Fixed return" ? rupeesToPaise(input.fixedReturn) : 0;
+  const allocation = input.allocationPercent === undefined || input.allocationPercent === "" ? null : Number(input.allocationPercent);
+  if (!/^[A-Z0-9-]{1,40}$/.test(vehicleId)) fields.vehicleId = "Choose the vehicle.";
+  if (!Number.isFinite(amount) || amount <= 0 || amount > 1_000_000_000_000) fields.amount = "Enter the amount in rupees.";
+  if (!DAY.test(on) || Number.isNaN(Date.parse(on))) fields.on = "Choose the date.";
+  if (!(ARRANGEMENTS as readonly string[]).includes(arrangement)) fields.arrangement = "Choose how the investor is paid.";
+  if (arrangement === "Profit share" && (!Number.isFinite(sharePercent) || sharePercent <= 0 || sharePercent > 100)) fields.sharePercent = "Enter the investor's share of the profit, 1 to 100%.";
+  if (arrangement === "Fixed return" && (!Number.isFinite(fixedReturn) || fixedReturn < 0)) fields.fixedReturn = "Enter the agreed return in rupees.";
+  if (allocation !== null && (!Number.isFinite(allocation) || allocation <= 0 || allocation > 100)) fields.allocationPercent = "Enter 1 to 100%, or leave empty.";
+  if (Object.keys(fields).length) return { ok: false, status: 422, message: "Check the highlighted fields.", fields };
+  return tenantTx(principal.tenantId, async (c): Promise<{ ok: true; id: string } | Fail> => {
+    const v = (await c.query("SELECT status FROM intelligence_vehicle_index WHERE tenant_id = $1 AND stock_id = $2", [principal.tenantId, vehicleId])).rows[0] as { status?: string } | undefined;
+    if (!v) return { ok: false, status: 422, message: "Check the highlighted fields.", fields: { vehicleId: "No vehicle with this stock number." } };
+    if (v.status === "sold" || v.status === "archived") return { ok: false, status: 422, message: "Check the highlighted fields.", fields: { vehicleId: "This vehicle is already sold or archived." } };
+    const id = `IN-${randomUUID().slice(0, 8).toUpperCase()}`;
+    const investment: VehicleInvestment = {
+      id, vehicleId, amount, on, arrangement, sharePercent: arrangement === "Profit share" ? sharePercent : 0, fixedReturn, bearsLoss: arrangement === "Profit share" && input.bearsLoss === true,
+      allocationPercent: allocation, note: clean(input.note, 300), status: "Active", createdBy: principal.name, createdAt: new Date().toISOString(),
+    };
+    const entry: InvestorEntry = { id: randomUUID().slice(0, 8), kind: "Contribution", amount, on, note: `${vehicleId} (investment ${id})`, by: principal.name };
+    const r = await c.query("UPDATE intelligence_investors SET investments = investments || $3::jsonb, entries = entries || $4::jsonb, updated_at = now() WHERE tenant_id = $1 AND investor_id = $2 AND NOT archived RETURNING name",
+      [principal.tenantId, investorId, JSON.stringify([investment]), JSON.stringify([entry])]);
+    if (!r.rows.length) return { ok: false, status: 404, message: "Investor not found." };
+    const terms = arrangement === "Profit share" ? `${sharePercent}% of profit${investment.bearsLoss ? ", shares losses" : ""}` : arrangement === "Fixed return" ? `fixed return ₹${(fixedReturn / 100).toLocaleString("en-IN")}` : "capital only";
+    await writeAudit(c, principal.tenantId, principal.name, "investor.investment", investorId, `${id}: ₹${(amount / 100).toLocaleString("en-IN")} in ${vehicleId}, ${terms}`);
+    return { ok: true, id };
+  });
+}
+
+/**
+ * Settles an investment once its vehicle has a completed sale (PRD 14.3): the amount is calculated from the agreed terms, never
+ * typed in; the capital returned and the profit paid are recorded as separate entries; the investment closes.
+ */
+export async function settleInvestment(principal: Principal, investorId: string, investmentId: string, input: { paidOn?: unknown; method?: unknown; reference?: unknown }): Promise<{ ok: true; settlement: Settlement } | Fail> {
+  if (!can(principal.role, "investors.manage")) return { ok: false, status: 403, message: "Only an owner or finance can change investor records." };
+  const paidOn = clean(input.paidOn, 10);
+  const method = clean(input.method, 40);
+  if (!DAY.test(paidOn) || Number.isNaN(Date.parse(paidOn))) return { ok: false, status: 422, message: "Check the highlighted fields.", fields: { paidOn: "Choose the payment date." } };
+  if (!method) return { ok: false, status: 422, message: "Check the highlighted fields.", fields: { method: "Choose how it was paid." } };
+  return tenantTx(principal.tenantId, async (c): Promise<{ ok: true; settlement: Settlement } | Fail> => {
+    const row = (await c.query("SELECT * FROM intelligence_investors WHERE tenant_id = $1 AND investor_id = $2 FOR UPDATE", [principal.tenantId, investorId])).rows[0] as Record<string, unknown> | undefined;
+    if (!row) return { ok: false, status: 404, message: "Investor not found." };
+    const list = (row.investments as VehicleInvestment[]) ?? [];
+    const inv = list.find((i) => i.id === investmentId);
+    if (!inv) return { ok: false, status: 404, message: "Investment not found." };
+    if (inv.status !== "Active") return { ok: false, status: 409, message: `This investment is already ${inv.status.toLowerCase()}.` };
+    const facts = (await vehicleFacts(c, principal.tenantId, [inv.vehicleId])).get(inv.vehicleId);
+    if (!facts?.sale) return { ok: false, status: 409, message: `${inv.vehicleId} has no completed sale yet. Settle once the sale is recorded and its costs are complete.` };
+    const settlement: Settlement = { ...settlementFor(inv, facts.sale), paidOn, method, reference: clean(input.reference, 80), by: principal.name, at: new Date().toISOString() };
+    const next = list.map((i) => (i.id === investmentId ? { ...i, status: "Settled" as const, settlement } : i));
+    const entries: InvestorEntry[] = [
+      { id: randomUUID().slice(0, 8), kind: "Repayment" as const, amount: settlement.capitalReturned, on: paidOn, note: `Capital returned: ${inv.vehicleId} (${investmentId}, sale ${settlement.saleId})`, by: principal.name },
+      ...(settlement.profitShare > 0 ? [{ id: randomUUID().slice(0, 8), kind: "Payout" as const, amount: settlement.profitShare, on: paidOn, note: `Profit share: ${inv.vehicleId} (${investmentId}, sale ${settlement.saleId})`, by: principal.name }] : []),
+    ].filter((e) => e.amount > 0);
+    await c.query("UPDATE intelligence_investors SET investments = $3::jsonb, entries = entries || $4::jsonb, updated_at = now() WHERE tenant_id = $1 AND investor_id = $2", [principal.tenantId, investorId, JSON.stringify(next), JSON.stringify(entries)]);
+    await writeAudit(c, principal.tenantId, principal.name, "investor.settled", investorId, `${investmentId}: capital ₹${(settlement.capitalReturned / 100).toLocaleString("en-IN")}, profit ₹${(settlement.profitShare / 100).toLocaleString("en-IN")} from sale ${settlement.saleId}`);
+    return { ok: true, settlement };
+  });
+}

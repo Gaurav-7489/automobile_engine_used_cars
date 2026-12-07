@@ -39,6 +39,7 @@ export const submitCampaign = record("submitCampaign", campaignsRaw.submitCampai
 export const approveCampaign = record("approveCampaign", campaignsRaw.approveCampaign);
 export const publishCampaign = record("publishCampaign", campaignsRaw.publishCampaign);
 export const pauseCampaign = record("pauseCampaign", campaignsRaw.pauseCampaign);
+export const recordCampaignResults = record("recordCampaignResults", campaignsRaw.recordCampaignResults);
 export const resumeCampaign = record("resumeCampaign", campaignsRaw.resumeCampaign);
 export const discardCampaign = record("discardCampaign", campaignsRaw.discardCampaign);
 export const withdrawCampaign = record("withdrawCampaign", campaignsRaw.withdrawCampaign);

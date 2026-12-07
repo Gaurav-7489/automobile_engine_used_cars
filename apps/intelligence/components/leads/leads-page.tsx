@@ -262,7 +262,7 @@ function AddLead({ open, onClose }: { open: boolean; onClose: () => void }) {
   const stock = useRemote<{ vehicles: Vehicle[] }>(open ? `/api/inventory?tab=all&size=200&sort=age&dir=asc&branches=${scope.ids.join(",")}` : null, (d) => mergeRecords({ vehicles: d.vehicles }));
   const toast = useToast();
   const url = useUrlState();
-  const blank = { name: "", contact: "", source: "", vehicleId: "", owner: session.name, consentEvidence: "", marketingConsent: false };
+  const blank = { name: "", contact: "", source: "", vehicleId: "", owner: session.name, consentEvidence: "", marketingConsent: false, campaignId: "" };
   const [form, setForm] = useState(blank);
   const [errors, setErrors] = useState<Record<string, string>>({});
   useEffect(() => { if (open) { setForm({ ...blank, owner: state.team.find((t) => t.role === "sales" && t.name === session.name)?.name ?? session.name }); setErrors({}); } }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -270,7 +270,7 @@ function AddLead({ open, onClose }: { open: boolean; onClose: () => void }) {
   return (
     <Dialog open={open} onClose={onClose} dirty={Boolean(form.name || form.contact)} title="Add lead" description="Name or contact, source, vehicle (or Unspecified interest), owner and consent provenance are required." size="w640"
       footer={<><Button onClick={onClose}>Cancel</Button><Button variant="primary" onClick={() => {
-        const r = run((s, a) => addLead(s, a, { ...form, branchId: scope.ids[0] ?? "" }));
+        const r = run((s, a) => addLead(s, a, { ...form, campaignId: form.campaignId || undefined, branchId: scope.ids[0] ?? "" }));
         if (!r.ok) { setErrors(r.fields ?? { form: r.message }); return; }
         toast(`${r.lead.id} added${r.lead.duplicateOf ? `. Possible duplicate of ${r.lead.duplicateOf}: review before merging.` : "."}`); onClose(); url.set({ lead: r.lead.id });
       }}>Add lead</Button></>}>
@@ -279,8 +279,9 @@ function AddLead({ open, onClose }: { open: boolean; onClose: () => void }) {
         <TextField label="Name" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} error={errors.name} data-autofocus />
         <TextField label="Phone" type="tel" inputMode="tel" value={form.contact} onChange={(e) => setForm({ ...form, contact: e.target.value })} error={errors.contact} placeholder="+91 90000 00000" />
         <SelectField label="Source" required value={form.source} onChange={(e) => setForm({ ...form, source: e.target.value })} options={[...LEAD_SOURCES]} placeholder="Choose source" error={errors.source} />
-        <SelectField label="Vehicle" required value={form.vehicleId} onChange={(e) => setForm({ ...form, vehicleId: e.target.value })} options={[{ value: "unspecified", label: "Unspecified interest" }, ...vehicles.map((v) => ({ value: v.id, label: `${v.id} / ${v.make} ${v.model}` }))]} placeholder="Choose vehicle" error={errors.vehicleId} />
+        <SelectField label="Vehicle" required value={form.vehicleId} onChange={(e) => setForm({ ...form, vehicleId: e.target.value, campaignId: "" })} options={[{ value: "unspecified", label: "Unspecified interest" }, ...vehicles.map((v) => ({ value: v.id, label: `${v.id} / ${v.make} ${v.model}` }))]} placeholder="Choose vehicle" error={errors.vehicleId} />
         <SelectField label="Owner" required value={form.owner} onChange={(e) => setForm({ ...form, owner: e.target.value })} options={[{ value: "auto", label: "Automatic (assignment method)" }, ...state.team.filter((t) => ["sales", "manager", "owner"].includes(t.role) && t.status === "Active" && (!scope.ids[0] || t.branchIds.includes(scope.ids[0]))).map((t) => ({ value: t.name, label: t.name }))]} error={errors.owner} />
+        {state.campaigns.some((c) => c.vehicleId === form.vehicleId && !["Draft", "Pending", "Approved"].includes(c.status)) ? <SelectField label="Came from campaign" value={form.campaignId} onChange={(e) => setForm({ ...form, campaignId: e.target.value })} options={state.campaigns.filter((c) => c.vehicleId === form.vehicleId && !["Draft", "Pending", "Approved"].includes(c.status)).map((c) => ({ value: c.id, label: `${c.id} · ${c.name}` }))} placeholder="Not from a campaign" help="Counts this enquiry in the campaign's conversion." /> : null}
         <TextField label="Consent provenance" required value={form.consentEvidence} onChange={(e) => setForm({ ...form, consentEvidence: e.target.value })} error={errors.consentEvidence} placeholder="Walk-in form, phone, website" />
       </div>
       <Check label="Customer also agreed to marketing messages" checked={form.marketingConsent} onChange={(v) => setForm({ ...form, marketingConsent: v })} help="Without this, only service responses to the enquiry are allowed." />
@@ -447,7 +448,7 @@ function LeadConversation({ leadId }: { leadId: string }) {
     <section aria-labelledby="lead-conv-h" className="stack-sm">
       <div className="spread"><h3 className="h3" id="lead-conv-h">Conversation</h3><Link className="btn btn-sm" href={href(`/app/conversations?c=${conv.id}`)}>Open and reply</Link></div>
       <ul className="stack-sm" style={{ listStyle: "none", margin: 0, padding: 0 }}>
-        {conv.messages.slice(-6).map((m) => <li key={m.id} className="meta"><strong>{m.from === "customer" ? "Customer" : m.from === "ai" ? "AI" : "Team"}:</strong> {m.text}</li>)}
+        {conv.messages.slice(-6).map((m) => <li key={m.id} className="meta"><strong>{m.from === "customer" ? "Customer" : m.from === "ai" ? "AI" : m.from === "system" ? "Handoff" : "Team"}:</strong> {m.text}</li>)}
       </ul>
     </section>
   );

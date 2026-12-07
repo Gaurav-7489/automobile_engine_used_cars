@@ -76,6 +76,8 @@ export type Customer = {
 };
 
 const digits = (s: string) => s.replace(/\D/g, "").slice(-10);
+/** A stable reference that does not reveal the phone number or email it was derived from (FNV-1a, 32-bit). */
+const ref = (key: string) => { let h = 0x811c9dc5; for (let i = 0; i < key.length; i++) h = Math.imul(h ^ key.charCodeAt(i), 0x01000193) >>> 0; return `CU-${h.toString(16).toUpperCase().padStart(8, "0")}`; };
 
 /**
  * One profile per customer, matched on phone number (then email), with every enquiry kept separate under it. Leads merged into
@@ -89,7 +91,7 @@ export function customerDirectory(leads: readonly Lead[]): Customer[] {
     const existing = byKey.get(key);
     const entry = { id: l.id, vehicleId: l.vehicleId, stage: l.stage, owner: l.owner, createdAt: l.createdAt, source: l.source };
     if (!existing) {
-      byKey.set(key, { id: `CU-${key.slice(2).slice(-10)}`, name: l.name, phone: l.contactMasked, email: l.email, branches: [l.branchId], sources: [l.source], leads: [entry], purchases: l.saleId ? [l.saleId] : [], lastContactAt: l.lastTouchAt, marketingConsent: l.consent.marketing });
+      byKey.set(key, { id: ref(key), name: l.name, phone: l.contactMasked, email: l.email, branches: [l.branchId], sources: [l.source], leads: [entry], purchases: l.saleId ? [l.saleId] : [], lastContactAt: l.lastTouchAt, marketingConsent: l.consent.marketing });
       continue;
     }
     existing.leads.push(entry);

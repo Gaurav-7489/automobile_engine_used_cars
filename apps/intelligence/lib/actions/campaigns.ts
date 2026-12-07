@@ -1,5 +1,5 @@
 import type { Campaign, Channel, Vehicle } from "../domain";
-import { rupees } from "../format";
+import { formatExact, rupees } from "../format";
 import { stockAgeDays } from "../finance";
 import { now } from "../clock";
 import type { WorkspaceState } from "../state";
@@ -254,4 +254,78 @@ export function metricsFor(c: Campaign) {
   const m = c.metrics;
   if (!m) return null;
   return { cpl: m.leads ? Math.round(m.spend / m.leads) : null, costPerQualified: m.qualified ? Math.round(m.spend / m.qualified) : null, ...m };
+}
+
+/* Campaign performance (PRD 11.6, 11.7; Scenario E) ---------------------------------------------------------------------- */
+
+/** What the CRM attributes to one campaign: enquiries tagged with it and how far they went. Counted by the server. */
+export type CampaignAttribution = { enquiries: number; qualified: number; testDrives: number; sales: number; revenue: number };
+const STAGE_RANK = ["New", "Contacted", "Qualified", "Appointment", "Visited", "Test drive", "Negotiation", "Won"];
+
+/** Attribution from a list of leads (the in-memory workspace, or one branch's leads). The server computes the same in SQL. */
+export function attributionFrom(state: Pick<WorkspaceState, "leads" | "sales">, campaignId: string): CampaignAttribution {
+  const leads = state.leads.filter((l) => l.campaignId === campaignId);
+  const rank = (stage: string) => STAGE_RANK.indexOf(stage);
+  const won = leads.filter((l) => l.stage === "Won" && l.saleId);
+  return {
+    enquiries: leads.length,
+    qualified: leads.filter((l) => rank(l.stage) >= rank("Qualified")).length,
+    testDrives: leads.filter((l) => rank(l.stage) >= rank("Test drive") || l.appointment?.kind === "Test drive" && l.appointment.status === "Completed").length,
+    sales: won.length,
+    revenue: won.reduce((a, l) => a + (state.sales.find((x) => x.id === l.saleId && x.state === "Completed")?.salePrice ?? 0), 0),
+  };
+}
+
+/** Conversion performance: reported spend against the enquiries and sales the CRM attributes to the campaign. */
+export function campaignPerformance(c: Campaign, a: CampaignAttribution) {
+  const spend = c.metrics?.spend ?? 0;
+  const per = (n: number) => (n && spend ? Math.round(spend / n) : null);
+  return {
+    ...a, spend, clicks: c.metrics?.clicks ?? 0, platformLeads: c.metrics?.leads ?? 0,
+    costPerEnquiry: per(a.enquiries), costPerSale: per(a.sales),
+    enquiryToSale: a.enquiries ? Math.round((a.sales / a.enquiries) * 1000) / 10 : null,
+    clickToEnquiry: c.metrics?.clicks ? Math.round((a.enquiries / c.metrics.clicks) * 1000) / 10 : null,
+    revenuePerRupee: spend ? Math.round((a.revenue / spend) * 10) / 10 : null,
+  };
+}
+
+export type ResultsInput = { date: string; spend: string; clicks: string; leads: string; channel?: string; note?: string };
+
+/**
+ * Records one day of results that an ad platform or marketplace reported, for a campaign that has run (PRD 25.5, step 5). A
+ * later report for the same day and channel replaces the earlier one, so importing twice never double counts.
+ */
+export function recordCampaignResults(state: WorkspaceState, actor: Actor, id: string, input: ResultsInput): Result<{ campaign: Campaign }> {
+  const denied = guard(actor, "campaign.edit");
+  if (denied) return denied;
+  const current = state.campaigns.find((c) => c.id === id);
+  if (!current) return fail(404, "not_found", "Record not found.");
+  const v = state.vehicles.find((x) => x.id === current.vehicleId);
+  const outside = v ? branchGuard(actor, v.branchId) : null;
+  if (outside) return outside;
+  if (["Draft", "Pending", "Approved"].includes(current.status)) return fail(409, "conflict", "Record results once the campaign has run.");
+  const fields: Record<string, string> = {};
+  const date = trim(input.date);
+  const today = now().slice(0, 10);
+  const money = Math.round(Number(String(input.spend ?? "").replace(/[,₹\s]/g, "")) * 100);
+  const count = (s: string) => (String(s ?? "").trim() === "" ? 0 : Number(s));
+  const clicks = count(input.clicks), leads = count(input.leads);
+  const channel = trim(input.channel ?? "") || "All channels";
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || date > today) fields.date = "Choose the day the results are for (not in the future).";
+  else if (date < current.startDate) fields.date = "This is before the campaign started.";
+  if (!Number.isFinite(money) || money < 0) fields.spend = "Enter the amount spent that day.";
+  if (!Number.isInteger(clicks) || clicks < 0) fields.clicks = "Enter a whole number.";
+  if (!Number.isInteger(leads) || leads < 0) fields.leads = "Enter a whole number.";
+  if (Object.keys(fields).length) return fail(422, "invalid", "Check the highlighted fields.", { fields });
+  const prior = current.metrics ?? { spend: 0, clicks: 0, leads: 0, qualified: 0, testDrives: 0, byChannel: [], daily: [] };
+  type Day = { date: string; spend: number; leads: number; clicks?: number; channel?: string };
+  const daily = [...(prior.daily as Day[]).filter((d) => !(d.date === date && (d.channel ?? "All channels") === channel)), { date, spend: money, leads, clicks, channel }].sort((a, b) => a.date.localeCompare(b.date));
+  const byChannel = [...new Set(daily.map((d) => d.channel ?? "All channels"))].map((ch) => {
+    const days = daily.filter((d) => (d.channel ?? "All channels") === ch);
+    return { channel: ch, spend: days.reduce((a, d) => a + d.spend, 0), clicks: days.reduce((a, d) => a + (d.clicks ?? 0), 0), leads: days.reduce((a, d) => a + d.leads, 0) };
+  });
+  const metrics = { ...prior, daily, byChannel, spend: byChannel.reduce((a, c) => a + c.spend, 0), clicks: byChannel.reduce((a, c) => a + c.clicks, 0), leads: byChannel.reduce((a, c) => a + c.leads, 0) };
+  const note = `Results for ${date} (${channel}): ${formatExact(money)} spent, ${clicks} clicks, ${leads} platform leads${input.note ? `. ${trim(input.note)}` : ""}`;
+  const updated: Campaign = { ...current, metrics, history: [...current.history, { at: now(), actor: actor.name, action: note }] };
+  return ok(withAudit({ ...state, campaigns: state.campaigns.map((c) => (c.id === id ? updated : c)) }, actor, "campaign.results_recorded", id, note), { campaign: updated });
 }

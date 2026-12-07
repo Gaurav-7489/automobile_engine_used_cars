@@ -1628,6 +1628,7 @@ a[data-pending] { animation: pending-pulse 900ms ease-in-out infinite alternate;
 .conv-msg { max-width: 85%; padding: 8px 12px; border-radius: 10px; background: var(--raised); }
 .conv-msg p { margin: 2px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 .conv-team, .conv-ai { justify-self: end; background: var(--accent-subtle); }
+.conv-system { justify-self: center; text-align: center; margin: 2px 0; font-style: italic; }
 @media (max-width: 767px) { .conv-layout { grid-template-columns: 1fr; } .conv-list { max-height: 40vh; } }
 
 /* Marketing plans per car ---------------------------------------------------- */

@@ -3,7 +3,7 @@ import { errorFields } from "./ai/errors";
 import type { AnthropicClient } from "./ai/providers/anthropic";
 import { aiConfigured } from "./ai/status";
 import type { AiProvider } from "./ai/types";
-import { appendMessages, CHANNEL_LABEL, cleanText, openConversation, type Channel, type Conversation, type ConvMessage } from "./conversations";
+import { appendMessages, CHANNEL_LABEL, cleanText, handoffNote, openConversation, type Channel, type Conversation, type ConvMessage } from "./conversations";
 import { tenantTx, type SqlClient } from "./db";
 import type { Principal } from "./identity";
 import { refreshIfStale, searchKnowledge } from "./knowledge";
@@ -92,7 +92,7 @@ async function firstBranch(c: SqlClient, tenantId: string, stock: string | null)
 export async function leadForConversation(c: SqlClient, tenantId: string, conv: Conversation, input: { name: string; phone: string; reason: string }): Promise<string | null> {
   if (conv.leadId) return conv.leadId;
   const place = await firstBranch(c, tenantId, conv.vehicleStockId);
-  const transcript = conv.messages.slice(-8).map((m) => `${m.from === "customer" ? "Customer" : m.from === "ai" ? "AI" : "Team"}: ${m.text}`).join(" / ");
+  const transcript = conv.messages.filter((m) => m.from !== "system").slice(-8).map((m) => `${m.from === "customer" ? "Customer" : m.from === "ai" ? "AI" : "Team"}: ${m.text}`).join(" / ");
   const actor: Principal = { userId: WEBSITE_ACTOR_ID, tenantId, name: SOURCE[conv.channel], email: "", role: "manager", dealershipIds: [place.dealershipId], locationIds: [place.branchId] };
   const outcome = await runCommandsIn(c, actor, [{ name: "addLead", args: [{
     name: input.name || conv.contactName || `${CHANNEL_LABEL[conv.channel]} customer`, contact: input.phone, source: SOURCE[conv.channel], vehicleId: place.stock ?? "unspecified", owner: "Unassigned", branchId: place.branchId,
@@ -141,7 +141,7 @@ async function runTool(ctx: Ctx, name: string, input: Record<string, unknown>): 
     if (ctx.conv.channel === "website" && (!phone || customerName.length < 2)) return { done: false, needed: "Ask the customer for their name and 10-digit mobile number, then call hand_to_team again." };
     const leadId = await tenantTx(ctx.tenantId, async (c) => {
       const id = await leadForConversation(c, ctx.tenantId, ctx.conv, { name: customerName, phone, reason });
-      await appendMessages(c, ctx.tenantId, ctx.conv.id, [], { status: "team", unread: true, leadId: id ?? undefined, name: customerName, phone });
+      await appendMessages(c, ctx.tenantId, ctx.conv.id, [handoffNote(reason)], { status: "team", unread: true, leadId: id ?? undefined, name: customerName, phone });
       return id;
     });
     ctx.handedOver = true;
@@ -160,7 +160,7 @@ export async function aiReply(tenantId: string, conv: Conversation, dealer: stri
   const ctx: Ctx = { tenantId, conv, origin, handedOver: false, leadId: conv.leadId };
   // The conversation as the model sees it: customer turns as the user, earlier AI and team replies as the assistant.
   const history: TextMessage[] = [];
-  for (const m of conv.messages.slice(-HISTORY)) {
+  for (const m of conv.messages.filter((x) => x.from !== "system").slice(-HISTORY)) {
     const role = m.from === "customer" ? "user" : "assistant";
     const text = m.from === "team" ? `[Team member ${m.by ?? ""}]: ${m.text}` : m.text;
     const last = history.at(-1);
@@ -212,7 +212,7 @@ export async function handleCustomerMessage(msg: IncomingMessage, client?: Custo
   if (conv.status !== "ai") return { conversation: conv, reply: null };
   if (!aiConfigured() && !client) {
     // No AI key: the customer still gets an acknowledgement and the team gets the conversation.
-    const reply = await tenantTx(msg.tenantId, async (c) => (await appendMessages(c, msg.tenantId, conv.id, [{ from: "ai", text: FALLBACK_REPLY }], { status: "team" }))[0]);
+    const reply = await tenantTx(msg.tenantId, async (c) => (await appendMessages(c, msg.tenantId, conv.id, [{ from: "ai", text: FALLBACK_REPLY }, handoffNote("the AI assistant is not set up")], { status: "team" }))[0]);
     return { conversation: { ...conv, status: "team" }, reply };
   }
   let result: { text: string; handedOver: boolean; leadId: string | null };
@@ -223,6 +223,6 @@ export async function handleCustomerMessage(msg: IncomingMessage, client?: Custo
     result = { text: "", handedOver: true, leadId: conv.leadId };
   }
   const answer = result.text || (result.handedOver ? HANDOVER_REPLY : FALLBACK_REPLY);
-  const reply = await tenantTx(msg.tenantId, async (c) => (await appendMessages(c, msg.tenantId, conv.id, [{ from: "ai", text: answer }], result.text ? {} : { status: "team" }))[0]);
+  const reply = await tenantTx(msg.tenantId, async (c) => (await appendMessages(c, msg.tenantId, conv.id, [{ from: "ai", text: answer }, ...(result.text || result.handedOver ? [] : [handoffNote("the AI could not answer reliably")])], result.text ? {} : { status: "team" }))[0]);
   return { conversation: { ...conv, status: result.handedOver || !result.text ? "team" : conv.status, leadId: result.leadId }, reply };
 }

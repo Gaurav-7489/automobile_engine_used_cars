@@ -107,6 +107,11 @@ test("asking for a person needs a name and number on the website, then creates a
     assert.equal(lead.vehicleId, "V-1", "the vehicle enquired about is attached");
     assert.equal(lead.contactFull, "+91 98470 12345");
     assert.match(lead.interactions.at(-1)!.detail, /Transcript/);
+    // PRD 9.6: the handoff and its reason stay in the conversation log, with every earlier message, and are never shown to the customer.
+    const note = conv.messages.find((m) => m.from === "system");
+    assert.equal(note?.text, "Handed to the team: Call tomorrow morning about the Creta");
+    assert.ok(conv.messages.some((m) => m.text === "Please ask someone to call me"), "earlier messages are preserved");
+    assert.doesNotMatch(lead.interactions.at(-1)!.detail, /Handed to the team/, "system notes are not part of the customer transcript");
 
     // Once the team has it, the AI stays quiet.
     const silent = scripted([{ stop_reason: "end_turn", content: [{ type: "text", text: "should not be sent" }] }]);

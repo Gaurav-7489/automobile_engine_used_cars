@@ -1,4 +1,6 @@
 import type { Lead, LeadStage, Lifecycle, Sale, Vehicle } from "../domain";
+import { customerDirectory } from "../vehicle-profile";
+import type { CampaignAttribution } from "../actions/campaigns";
 import type { SqlClient } from "./db";
 
 /**
@@ -209,4 +211,36 @@ export async function salesByIds(c: SqlClient, tenantId: string, ids: string[]):
   if (!ids.length) return [];
   const rows = await q(c, `SELECT s.* FROM (${SALES_EFFECTIVE}) s WHERE s.sale_id = ANY($2::text[])`, [tenantId, ids]);
   return rows.map(toSale);
+}
+
+/**
+ * Customer profiles (PRD 6): every lead in the member's branches grouped into one profile per customer by phone, then email,
+ * with each enquiry kept separate. The newest 5,000 leads are considered; a search narrows the result before paging.
+ */
+export async function listCustomers(c: SqlClient, tenantId: string, branchIds: string[], f: { q: string; page: number; size: number }) {
+  const rows = (await c.query(
+    "SELECT data FROM intelligence_lead_index WHERE tenant_id = $1 AND branch_id = ANY($2::uuid[]) ORDER BY last_touch_at DESC LIMIT 5000", [tenantId, branchIds])).rows as { data: Lead }[];
+  const leads = rows.map((r) => r.data);
+  const q = f.q.trim().toLowerCase();
+  const qDigits = q.replace(/\D/g, "");
+  const byId = new Map(leads.map((l) => [l.id, l]));
+  const all = customerDirectory(leads).filter((cu) => !q || cu.name.toLowerCase().includes(q) || (cu.email ?? "").toLowerCase().includes(q)
+    || (qDigits.length >= 4 && cu.leads.some((l) => (byId.get(l.id)?.contactFull ?? "").replace(/\D/g, "").includes(qDigits))));
+  const size = Math.min(Math.max(1, f.size), 100);
+  const page = Math.max(1, f.page);
+  return { customers: all.slice((page - 1) * size, page * size), total: all.length, page, size, capped: rows.length === 5000 };
+}
+
+/** What the CRM attributes to each campaign in the member's branches (PRD 25.5, steps 6 and 7). */
+export async function campaignAttribution(c: SqlClient, tenantId: string, branchIds: string[]): Promise<Record<string, CampaignAttribution>> {
+  const rows = (await c.query(
+    `SELECT l.data->>'campaignId' AS id, count(*)::int AS enquiries,
+            count(*) FILTER (WHERE l.stage IN ('Qualified','Appointment','Visited','Test drive','Negotiation','Won'))::int AS qualified,
+            count(*) FILTER (WHERE l.stage IN ('Test drive','Negotiation','Won') OR (l.data->'appointment'->>'kind' = 'Test drive' AND l.data->'appointment'->>'status' = 'Completed'))::int AS test_drives,
+            count(s.sale_id)::int AS sales, COALESCE(sum(s.price_paise), 0)::bigint AS revenue
+     FROM intelligence_lead_index l
+     LEFT JOIN (${SALES_EFFECTIVE}) s ON s.sale_id = l.data->>'saleId' AND s.state = 'Completed' AND l.stage = 'Won'
+     WHERE l.tenant_id = $1 AND l.branch_id = ANY($2::uuid[]) AND l.data->>'campaignId' IS NOT NULL
+     GROUP BY 1`, [tenantId, branchIds])).rows as Record<string, unknown>[];
+  return Object.fromEntries(rows.map((r) => [String(r.id), { enquiries: Number(r.enquiries), qualified: Number(r.qualified), testDrives: Number(r.test_drives), sales: Number(r.sales), revenue: Number(r.revenue) }]));
 }

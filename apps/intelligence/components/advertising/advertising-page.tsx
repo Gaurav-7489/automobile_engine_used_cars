@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useMemo, useState } from "react";
-import { approveCampaign, channelStatus, createCampaign, metricsFor, pauseCampaign, publishCampaign, resumeCampaign, submitCampaign, totalBudget, updateCampaign, withdrawCampaign } from "@/lib/actions";
+import { approveCampaign, attributionFrom, campaignPerformance, channelStatus, createCampaign, metricsFor, recordCampaignResults, type CampaignAttribution, pauseCampaign, publishCampaign, resumeCampaign, submitCampaign, totalBudget, updateCampaign, withdrawCampaign } from "@/lib/actions";
 import type { Campaign, CampaignStatus, Vehicle } from "@/lib/domain";
 import { formatDate, formatDateTime, formatKm, formatMoney, formatRupees, rupees } from "@/lib/format";
 import { stockAgeDays } from "@/lib/finance";
@@ -13,7 +13,7 @@ import { SpendLine } from "../charts-lazy";
 import { Drawer } from "../overlay";
 import { useRemote } from "../use-remote";
 import { useToast } from "../toast";
-import { Badge, Button, EmptyState, ErrorPanel, Kpi, Notice, PageHead, PanelSkeleton, Tabs } from "../ui";
+import { Badge, Button, EmptyState, ErrorPanel, FormSummary, Kpi, Notice, PageHead, PanelSkeleton, Tabs, TextField } from "../ui";
 import { VehicleArt } from "../vehicle-art";
 import { useScopedHref, useUrlState, useWorkspace } from "../workspace";
 import { ConnectionsHub, PlatformMark, usePlatforms } from "./connections-hub";
@@ -32,7 +32,7 @@ type AdChannel = "search" | "meta";
 export function AdvertisingPage({ campaignId }: { campaignId?: string }) {
   const { state, scope, mergeRecords } = useWorkspace();
   const url = useUrlState();
-  const remote = useRemote<{ campaignVehicles: Vehicle[]; available: Vehicle[] }>(`/api/advertising?branches=${scope.ids.join(",")}`, (d) => mergeRecords({ vehicles: [...new Map([...d.campaignVehicles, ...d.available].map((v) => [v.id, v])).values()] }));
+  const remote = useRemote<{ campaignVehicles: Vehicle[]; available: Vehicle[]; attribution?: Record<string, CampaignAttribution> }>(`/api/advertising?branches=${scope.ids.join(",")}`, (d) => mergeRecords({ vehicles: [...new Map([...d.campaignVehicles, ...d.available].map((v) => [v.id, v])).values()] }));
   const platforms = usePlatforms();
   const visible = state.campaigns.filter((c) => { const v = state.vehicles.find((x) => x.id === c.vehicleId); return v ? scope.ids.includes(v.branchId) : false; });
   const opened = visible.find((c) => c.id === (url.get("campaign") || campaignId || ""));
@@ -40,7 +40,7 @@ export function AdvertisingPage({ campaignId }: { campaignId?: string }) {
 
   if (!remote.data && remote.status !== "error") return <div className="page"><PageHead title="Advertising" lead="Loading…" /><PanelSkeleton rows={6} title="Advertising" /></div>;
   if (!remote.data) return <div className="page"><PageHead title="Advertising" /><ErrorPanel title="Advertising could not load" onRetry={remote.reload} /></div>;
-  if (opened) return <div className="page"><CampaignView campaign={opened} /></div>;
+  if (opened) return <div className="page"><CampaignView campaign={opened} attribution={remote.data.attribution?.[opened.id] ?? (state.live ? undefined : attributionFrom(state, opened.id))} /></div>;
 
   const available = state.vehicles.filter((v) => v.status === "available" && scope.ids.includes(v.branchId));
   const running = visible.filter((c) => LIVE.includes(c.status));
@@ -230,7 +230,7 @@ function CampaignList({ campaigns }: { campaigns: Campaign[] }) {
 }
 
 /** One campaign: what is running where, its results, and the one action that applies now (approve, pause, resume). */
-function CampaignView({ campaign }: { campaign: Campaign }) {
+function CampaignView({ campaign, attribution }: { campaign: Campaign; attribution?: CampaignAttribution }) {
   const { state, can, run, refresh, actor } = useWorkspace();
   const url = useUrlState();
   const href = useScopedHref();
@@ -291,6 +291,7 @@ function CampaignView({ campaign }: { campaign: Campaign }) {
               ))}
             </div>
             {metrics?.daily.length ? <div><h3 className="label">Daily spend (₹)</h3><SpendLine data={metrics.daily.map((d) => ({ label: d.date.slice(5), value: d.spend / 100 }))} format={(v) => `₹${v}`} /></div> : null}
+            <CampaignResults campaign={campaign} attribution={attribution ?? { enquiries: 0, qualified: 0, testDrives: 0, sales: 0, revenue: 0 }} />
             <div className="stack-sm">
               <h3 className="label">History</h3>
               <ul className="timeline">{[...campaign.history].reverse().map((h, i) => <li key={i}><strong>{h.action}</strong><span className="meta">{h.actor} · {formatDateTime(h.at)}</span></li>)}</ul>
@@ -313,5 +314,49 @@ function CampaignView({ campaign }: { campaign: Campaign }) {
         </div>
       )}
     </>
+  );
+}
+
+/** Conversion performance and the form to record what a platform reported (PRD 25.5, steps 5 to 7). */
+function CampaignResults({ campaign, attribution }: { campaign: Campaign; attribution: CampaignAttribution }) {
+  const { can, run } = useWorkspace();
+  const toast = useToast();
+  const [open, setOpen] = useState(false);
+  const [form, setForm] = useState({ date: new Date(Date.now() + 330 * 60_000).toISOString().slice(0, 10), spend: "", clicks: "", leads: "", channel: "", note: "" });
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  const p = campaignPerformance(campaign, attribution);
+  const ran = !["Draft", "Pending", "Approved"].includes(campaign.status);
+  const pct = (n: number | null) => (n === null ? "—" : `${n}%`);
+  return (
+    <div className="stack-sm">
+      <h3 className="label">Conversion</h3>
+      <dl className="kv">
+        <div><dt>Enquiries attributed</dt><dd>{p.enquiries}{p.platformLeads ? <span className="meta"> (platform reported {p.platformLeads})</span> : null}</dd></div>
+        <div><dt>Qualified · test drives · sales</dt><dd>{p.qualified} · {p.testDrives} · {p.sales}</dd></div>
+        <div><dt>Enquiry to sale</dt><dd>{pct(p.enquiryToSale)}</dd></div>
+        <div><dt>Click to enquiry</dt><dd>{pct(p.clickToEnquiry)}</dd></div>
+        <div><dt>Cost per enquiry · per sale</dt><dd>{p.costPerEnquiry === null ? "—" : formatRupees(p.costPerEnquiry)} · {p.costPerSale === null ? "—" : formatRupees(p.costPerSale)}</dd></div>
+        <div><dt>Revenue from attributed sales</dt><dd>{formatRupees(p.revenue)}{p.revenuePerRupee !== null ? <span className="meta"> ({p.revenuePerRupee}× spend)</span> : null}</dd></div>
+      </dl>
+      <p className="meta">Enquiries count when a lead carries this campaign: from the tracked website link, or chosen when the lead is added.</p>
+      {ran && can("campaign.edit") ? (open ? (
+        <div className="stack-sm">
+          <FormSummary errors={errors} />
+          <div className="form-grid">
+            <TextField label="Day" type="date" value={form.date} onChange={(e) => setForm({ ...form, date: e.target.value })} error={errors.date} />
+            <TextField label="Spent (₹)" inputMode="decimal" value={form.spend} onChange={(e) => setForm({ ...form, spend: e.target.value })} error={errors.spend} />
+            <TextField label="Clicks" inputMode="numeric" value={form.clicks} onChange={(e) => setForm({ ...form, clicks: e.target.value })} error={errors.clicks} />
+            <TextField label="Leads reported by the platform" inputMode="numeric" value={form.leads} onChange={(e) => setForm({ ...form, leads: e.target.value })} error={errors.leads} />
+            <TextField label="Channel" value={form.channel} onChange={(e) => setForm({ ...form, channel: e.target.value })} placeholder="All channels" help="e.g. Meta, Google, OLX" />
+            <TextField label="Note" value={form.note} onChange={(e) => setForm({ ...form, note: e.target.value })} />
+          </div>
+          <div className="row-flex">
+            <Button size="sm" variant="primary" onClick={() => { const r = run((s, a) => recordCampaignResults(s, a, campaign.id, form)); setErrors(r.ok ? {} : r.fields ?? {}); toast(r.ok ? "Results recorded." : r.message, r.ok ? undefined : "error"); if (r.ok) setOpen(false); }}>Save results</Button>
+            <Button size="sm" onClick={() => setOpen(false)}>Cancel</Button>
+          </div>
+          <p className="help">Recording the same day and channel again replaces the earlier figures.</p>
+        </div>
+      ) : <div><Button size="sm" onClick={() => setOpen(true)}>Record platform results</Button></div>) : null}
+    </div>
   );
 }

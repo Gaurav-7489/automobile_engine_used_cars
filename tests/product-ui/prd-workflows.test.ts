@@ -291,3 +291,37 @@ test("customer directory: one profile per phone number, enquiries kept separate"
   assert.deepEqual(anu[0].leads.map((l) => l.vehicleId).sort(), ["V-1042", "V-1044"]);
   assert.equal(customers.length, new Set(customers.map((c) => c.id)).size);
 });
+
+test("PRD 14.3: settlement follows each investment's own terms, including a loss the investor agreed to share", async () => {
+  const { settlementFor } = await import("../../apps/intelligence/lib/finance-shared");
+  const sale = { saleId: "S-1", salePrice: 9_00_000_00, totalInvestment: 10_00_000_00 };
+  const base = { amount: 4_00_000_00, sharePercent: 50, fixedReturn: 0 };
+  const shielded = settlementFor({ ...base, arrangement: "Profit share", bearsLoss: false }, sale);
+  assert.deepEqual([shielded.grossProfit, shielded.capitalReturned, shielded.profitShare], [-1_00_000_00, 4_00_000_00, 0], "without loss sharing, the capital comes back whole");
+  const shared = settlementFor({ ...base, arrangement: "Profit share", bearsLoss: true }, sale);
+  assert.deepEqual([shared.capitalReturned, shared.profitShare, shared.total], [3_50_000_00, 0, 3_50_000_00], "half the loss reduces the capital returned");
+  const wiped = settlementFor({ ...base, amount: 10_000_00, arrangement: "Profit share", bearsLoss: true }, sale);
+  assert.equal(wiped.total, 0, "an investor never owes more than they put in");
+  assert.equal(settlementFor({ ...base, arrangement: "Capital only", bearsLoss: false }, { ...sale, salePrice: 12_00_000_00 }).total, 4_00_000_00);
+});
+
+test("Scenario E: campaign results are validated, need campaign.edit, replace the same day, and feed conversion with attributed enquiries", async () => {
+  const { recordCampaignResults, attributionFrom, campaignPerformance } = await import("../../apps/intelligence/lib/actions");
+  const s = buildSeed();
+  const day = s.campaigns.find((c) => c.id === "CMP-3001")!.startDate;
+  assert.equal(recordCampaignResults(s, sales, "CMP-3001", { date: day, spend: "100", clicks: "1", leads: "0" }).ok, false, "a salesperson cannot record ad results");
+  const bad = recordCampaignResults(s, owner, "CMP-3001", { date: "2999-01-01", spend: "-1", clicks: "1.5", leads: "x" });
+  assert.equal(bad.ok, false);
+  assert.deepEqual(Object.keys(bad.ok ? {} : bad.fields ?? {}).sort(), ["clicks", "date", "leads", "spend"]);
+  const first = recordCampaignResults(s, owner, "CMP-3001", { date: day, spend: "3000", clicks: "100", leads: "2", channel: "Meta" });
+  assert.ok(first.ok);
+  const second = recordCampaignResults(first.state, owner, "CMP-3001", { date: day, spend: "3500", clicks: "120", leads: "2", channel: "Meta" });
+  assert.ok(second.ok);
+  const c = second.campaign;
+  assert.equal(c.metrics!.daily.filter((d) => d.date === day && (d as { channel?: string }).channel === "Meta").length, 1, "the same day and channel is replaced, not added");
+  const a = attributionFrom(second.state, "CMP-3001");
+  assert.ok(a.enquiries >= 1, "the seed enquiry from the Meta campaign is attributed");
+  const perf = campaignPerformance(c, a);
+  assert.equal(perf.costPerEnquiry, Math.round(c.metrics!.spend / a.enquiries));
+  assert.ok(second.state.audit.some((e) => e.action === "campaign.results_recorded"));
+});

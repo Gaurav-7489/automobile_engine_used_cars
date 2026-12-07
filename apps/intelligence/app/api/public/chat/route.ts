@@ -18,7 +18,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const VISITOR = /^[A-Za-z0-9_-]{24,64}$/;
 const STOCK = /^[A-Za-z0-9-]{1,40}$/;
 
-const publicView = (messages: ConvMessage[]) => messages.map((m) => ({ id: m.id, at: m.at, from: m.from, text: m.text }));
+const publicView = (messages: ConvMessage[]) => messages.filter((m) => m.from !== "system").map((m) => ({ id: m.id, at: m.at, from: m.from, text: m.text }));
 
 async function current(tenant: string, visitor: string) {
   const key = contactKey("website", visitor);

@@ -33,10 +33,11 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     const to = conv.channel === "website" ? "" : conv.contactRef;
     const sent = await sendOnChannel(principal.tenantId, conv.channel, to, text);
     if (!sent) return problem(502, "not_sent", "The reply could not be delivered. Check the channel in Settings → Customer messaging.");
-    await tenantTx(principal.tenantId, (c) => appendMessages(c, principal.tenantId, id, [{ from: "team", text, by: principal.name }], { status: "team", unread: false }));
+    await tenantTx(principal.tenantId, (c) => appendMessages(c, principal.tenantId, id, [...(conv.status === "ai" ? [{ from: "system" as const, text: `Taken over by ${principal.name}`, by: principal.name }] : []), { from: "team", text, by: principal.name }], { status: "team", unread: false }));
   } else if (action === "take" || action === "return" || action === "close" || action === "read") {
     const patch = action === "take" ? { status: "team" as const, unread: false } : action === "return" ? { status: "ai" as const } : action === "close" ? { status: "closed" as const, unread: false } : { unread: false };
-    await tenantTx(principal.tenantId, (c) => appendMessages(c, principal.tenantId, id, [], patch));
+    const note = action === "take" ? `Taken over by ${principal.name}` : action === "return" ? `Handed back to the AI by ${principal.name}` : action === "close" ? `Closed by ${principal.name}` : "";
+    await tenantTx(principal.tenantId, (c) => appendMessages(c, principal.tenantId, id, note && conv.status !== patch.status ? [{ from: "system", text: note, by: principal.name }] : [], patch));
   } else if (action === "lead") {
     if (!can(principal.role, "leads.edit")) return problem(403, "forbidden", "Your role cannot add leads.");
     const leadId = await tenantTx(principal.tenantId, async (c) => {

@@ -7,7 +7,9 @@ import type { SqlClient } from "./db";
  */
 export type Channel = "website" | "whatsapp" | "instagram";
 export type ConversationStatus = "ai" | "team" | "closed";
-export type ConvMessage = { id: string; at: string; from: "customer" | "ai" | "team"; text: string; by?: string };
+/** "system" entries record handoffs and who holds the conversation (PRD 9.6). The customer never sees them. */
+export type ConvMessage = { id: string; at: string; from: "customer" | "ai" | "team" | "system"; text: string; by?: string };
+export const handoffNote = (reason: string) => ({ from: "system" as const, text: `Handed to the team: ${reason}` });
 export type Conversation = {
   id: string; channel: Channel; contactName: string; contactPhone: string; contactRef: string; vehicleStockId: string | null; leadId: string | null;
   status: ConversationStatus; messages: ConvMessage[]; unread: boolean; createdAt: string; updatedAt: string;

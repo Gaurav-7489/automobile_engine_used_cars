@@ -66,6 +66,7 @@ export function ConversationsPage() {
                 <span className="meta">{LABEL[c.channel]}{c.vehicleStockId ? ` · ${c.vehicleStockId}` : ""} · {formatDateTime(c.updatedAt)}</span>
                 <span className="conv-last">{c.messages.at(-1)?.text ?? ""}</span>
                 <Badge tone={STATUS[c.status].tone}>{STATUS[c.status].label}</Badge>
+                {c.status === "team" ? <span className="meta">{[...c.messages].reverse().find((m) => m.from === "system" && m.text.startsWith("Handed to the team"))?.text.replace("Handed to the team: ", "Why: ") ?? ""}</span> : null}
               </button>
             </li>
           ))}
@@ -86,7 +87,7 @@ export function ConversationsPage() {
                 </div>
               </div>
               <div className="conv-messages" role="log">
-                {conv.messages.map((m) => (
+                {conv.messages.map((m) => m.from === "system" ? <p key={m.id} className="meta conv-system" role="note">{m.text} · {formatDateTime(m.at)}</p> : (
                   <div key={m.id} className={`conv-msg conv-${m.from}`}>
                     <span className="meta">{m.from === "customer" ? "Customer" : m.from === "ai" ? "AI assistant" : m.by || "Team"} · {formatDateTime(m.at)}</span>
                     <p>{m.text}</p>
