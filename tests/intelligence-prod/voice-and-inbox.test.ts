@@ -157,6 +157,8 @@ test("lead inbox: marketplace emails become leads with source and car, unreadabl
     const ws = await loadWorkspace(a.owner);
     const lead = ws.leads.find((l) => l.source === "OLX")!;
     assert.equal(lead.name, "Priya Nair");
+    const queued = (await tenantTx(a.p.tenantId, (c) => c.query("SELECT lead_id FROM notification_outbox"))).rows;
+    assert.equal(queued.length, 1, "a marketplace lead queues the same alert as any other lead");
     assert.equal(lead.contactFull, "+91 98470 12345", "the customer's number, not the marketplace helpline or the showroom");
     assert.equal(lead.vehicleId, stock, "matched by registration");
     assert.ok(lead.tasks.some((t) => t.title === "First response to marketplace enquiry"));

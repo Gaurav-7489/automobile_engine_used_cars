@@ -1,6 +1,7 @@
 import { createHash, randomBytes } from "node:crypto";
 import { canManageChannels, tenantForChannel } from "./channels";
 import { cleanText } from "./conversations";
+import { queueLeadEmail } from "./lead-notifications";
 import { tenantTx, type SqlClient } from "./db";
 import type { Principal } from "./identity";
 import { WEBSITE_ACTOR_ID } from "./website-enquiry";
@@ -103,6 +104,7 @@ export async function receiveLeadEmail(tenantId: string, email: InboundEmail): P
     }
     const leadId = outcome.changes.leads[0].id;
     await log("lead", leadId, `Lead ${leadId}${p.name ? ` for ${p.name}` : ""}; car ${match.stockId ?? "unspecified"} (${match.how}).`);
+    await queueLeadEmail(c, tenantId, leadId);
     return { outcome: "lead" as const, leadId, duplicate: false };
   });
 }
