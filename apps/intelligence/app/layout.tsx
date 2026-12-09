@@ -20,7 +20,7 @@ export const metadata: Metadata = {
   verification: { google: "pjgSEHgsf5uEnH2AX0XONUZrZ-yBMC_SNSma8vl1xrc" },
 };
 
-export const viewport: Viewport = { themeColor: "#fff9f2", width: "device-width", initialScale: 1 };
+export const viewport: Viewport = { themeColor: "#f6f5ee", width: "device-width", initialScale: 1 };
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
   // The per-request nonce from middleware: without it the Content Security Policy would block this inline script.

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { BrandMark } from "./brand-mark";
 import { CATALOG, canonicalBrand, canonicalModel, canonicalVariant, modelsOf, variantsOf } from "@/lib/car-catalog/catalog";
 
 export type CarPick = { make: string; model: string; variant: string };
@@ -39,7 +40,7 @@ export function CarSelector({ value, onChange, mode = "form", errors = {}, requi
   const filter = mode === "filter";
   return (
     <div className="car-selector" data-mode={mode}>
-      <Combo label="Brand" placeholder={filter ? "Any brand" : "Search brands"} options={brandList} value={value.make} required={required} disabled={disabled || lockMakeAndModel} error={errors.make}
+      <Combo label="Brand" marks placeholder={filter ? "Any brand" : "Search brands"} options={brandList} value={value.make} required={required} disabled={disabled || lockMakeAndModel} error={errors.make}
         allowCustom={!filter} clearLabel={filter ? "Any brand" : undefined} autoFocus={autoFocus} name={names?.make}
         onPick={(make) => onChange({ make: make ? canonicalBrand(make) : "", model: "", variant: "" })} />
       <Combo label="Model" placeholder={!value.make ? "Choose a brand first" : filter ? "Any model" : "Search models"} options={models} value={value.model} required={required}
@@ -59,7 +60,7 @@ type ComboProps = {
 
 const norm = (s: string) => s.toLowerCase().replace(/[\s-]+/g, " ").trim();
 
-function Combo({ label, placeholder, options, value, onPick, required, disabled, error, allowCustom, clearLabel, autoFocus, name }: ComboProps) {
+function Combo({ label, placeholder, options, value, onPick, required, disabled, error, allowCustom, clearLabel, autoFocus, name, marks }: ComboProps & { marks?: boolean }) {
   const id = useId();
   const listId = `${id}-list`;
   const [text, setText] = useState(value);
@@ -115,7 +116,8 @@ function Combo({ label, placeholder, options, value, onPick, required, disabled,
               <li key={`${r.kind}-${r.value}`} id={`${listId}-${i}`} data-index={i} role="option" aria-selected={i === active} tabIndex={-1}
                 className={`car-combo-opt ${r.kind !== "option" ? `is-${r.kind}` : ""} ${r.value === value && r.kind === "option" ? "is-chosen" : ""}`}
                 onMouseEnter={() => setActive(i)} onMouseDown={(e) => e.preventDefault()} onClick={() => choose(r.value)}>
-                {r.label}
+                {marks && r.kind === "option" ? <BrandMark name={r.value} size={24} /> : null}
+                <span>{r.label}</span>
               </li>
             )) : <li className="car-combo-empty" role="presentation">No match. Check the spelling.</li>}
           </ul>

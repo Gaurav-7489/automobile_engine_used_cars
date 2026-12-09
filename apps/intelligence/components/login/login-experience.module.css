@@ -11,15 +11,15 @@
 .hero {
   --text: #fff;
   --accent: #fff;
-  --chrome-1: #fff; --chrome-2: #fff; --chrome-3: #ffe3f0; --chrome-4: #fff;
-  --chrome: linear-gradient(90deg, #fff, #ffe3f0);
+  --chrome-1: #fff; --chrome-2: #fff; --chrome-3: #f3cf5c; --chrome-4: #fff;
+  --chrome: linear-gradient(90deg, #fff, #f3cf5c);
   position: relative;
   min-width: 0;
   overflow: hidden;
   border-radius: 24px;
   color: var(--text);
   background: linear-gradient(160deg, rgb(107 70 255 / 55%), transparent 45%), linear-gradient(0deg, rgb(255 79 139 / 50%), transparent 50%),
-    linear-gradient(180deg, rgb(20 10 50 / 40%), transparent 38%), #6b46ff url("/automotive-login.webp") center 55% / cover no-repeat;
+    linear-gradient(180deg, rgb(20 10 50 / 40%), transparent 38%), #2c2c2c url("/automotive-login.webp") center 55% / cover no-repeat;
   box-shadow: 0 30px 60px -30px rgb(107 70 255 / 60%);
 }
 
@@ -161,7 +161,7 @@
   width: 16px;
   height: 16px;
   border: 2px solid rgb(107 70 255 / 22%);
-  border-top-color: #6b46ff;
+  border-top-color: #2c2c2c;
   border-radius: 50%;
   animation: spin 700ms linear infinite;
 }
@@ -173,7 +173,7 @@
   inset: 0;
   display: grid;
   place-items: center;
-  background: linear-gradient(120deg, #6b46ff 0%, #a63cff 42%, #ff4f8b 78%, #ff8a3d 100%);
+  background: linear-gradient(120deg, #2c2c2c 0%, #211a1a 60%, #3a3530 100%);
   color: #fff;
   clip-path: circle(0 at var(--ink-x) var(--ink-y));
   animation: spread 700ms cubic-bezier(0.65, 0, 0.35, 1) forwards;
