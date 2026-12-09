@@ -3,6 +3,11 @@ import { readFile, readdir, stat } from "node:fs/promises";
 import { join } from "node:path";
 import { test } from "node:test";
 
+/**
+ * The design language (app/design.css) uses solid surfaces only. The former WebGL glass engine drew primary buttons and panels
+ * on a layer behind the page and made their CSS fill transparent, which caused invisible buttons and see-through drawers; it is
+ * gone, and these tests keep it gone.
+ */
 const app = "apps/intelligence";
 const read = (f: string) => readFile(join(app, f), "utf8");
 
@@ -22,31 +27,33 @@ test("no CSS blur stands in for glass: backdrop-filter is gone from every styles
   }
 });
 
-test("one WebGL2 context for the whole application, mounted once in the root layout", async () => {
-  const [layout, engine, boot] = await Promise.all([read("app/layout.tsx"), read("lib/liquid-glass/engine.ts"), read("lib/liquid-glass/boot.ts")]);
-  assert.match(layout, /<LiquidGlassRoot \/>/);
-  assert.equal((engine.match(/getContext\("webgl2"/g) ?? []).length, 1, "the engine owns the only context");
-  assert.ok(!/getContext\("webgl/.test(boot), "tier detection must not open a second context");
-  assert.match(engine, /drawArraysInstanced/, "all surfaces in one instanced draw");
-});
-
-test("the engine handles context loss, hidden tabs, idle time, reduced motion and adaptive resolution", async () => {
-  const engine = await read("lib/liquid-glass/engine.ts");
-  for (const needle of ["webglcontextlost", "webglcontextrestored", "visibilitychange", "IDLE_FREEZE_MS", "IntersectionObserver", "trackFrame", "TIME_ELAPSED_EXT"]) assert.ok(engine.includes(needle), needle);
-  const boot = await read("lib/liquid-glass/boot.ts");
-  assert.match(boot, /prefers-reduced-transparency: reduce\), \(prefers-contrast: more\)/, "people who ask for less transparency get solid materials");
-});
-
-test("the optical model: spectral dispersion, Fresnel, softbox reflections, internal reflection and polished-edge cues", async () => {
-  const shader = await read("lib/liquid-glass/shader.ts");
-  for (const needle of ["spectrumWeight", "refract(I, n", "f0 + (1.0 - f0) * pow(1.0 - NdotV, 5.0)", "softbox(Rv", "internal", "rimLine", "spec / (1.0 + 0.25 * spec)"]) assert.ok(shader.includes(needle), needle);
-});
-
-test("every shared surface class maps to a material", async () => {
-  const registry = await read("lib/liquid-glass/registry.ts");
-  for (const cls of [".topbar", ".rail", ".bottom-nav", ".dialog", ".drawer", ".menu", ".toast", ".ask-panel", ".ask-fab", ".card", ".kpi", ".table-wrap", ".state-box", ".section-tabs", ".btn-primary", ".login-form", ".sr-header", ".adm-side", ".lg-indicator", ".liquid-pill"]) {
-    assert.ok(registry.includes(cls), `${cls} has no material`);
+test("no WebGL layer draws the interface: the engine is not shipped or mounted", async () => {
+  await assert.rejects(stat(join(app, "lib/liquid-glass")));
+  await assert.rejects(stat(join(app, "components/liquid-glass/glass-root.tsx")));
+  const layout = await read("app/layout.tsx");
+  assert.ok(!/LiquidGlassRoot/.test(layout));
+  for (const f of [...await files("components", /\.tsx$/), ...await files("lib", /\.ts$/)]) {
+    assert.ok(!/getContext\("webgl/.test(await read(f)), `${f} opens a WebGL context`);
   }
+});
+
+test("the design layer loads after the base stylesheet, with its fonts bundled from this site", async () => {
+  const layout = await read("app/layout.tsx");
+  const order = ["@fontsource-variable/inter", "@fontsource-variable/bricolage-grotesque", "./globals.css", "./design.css"].map((s) => layout.indexOf(s));
+  assert.ok(order.every((i) => i >= 0), "a stylesheet or font is not imported");
+  assert.deepEqual([...order].sort((a, b) => a - b), order, "design.css must come after globals.css");
+});
+
+test("surfaces stay solid: the former glass tokens resolve to solid surface colours", async () => {
+  const css = await read("app/design.css");
+  for (const token of ["--glass: var(--surface)", "--glass-strong: var(--surface)", "--glass-border: var(--border)"]) assert.ok(css.includes(token), token);
+  assert.ok(!/\.lg-on\b/.test(css));
+});
+
+test("everyone who asks for less motion gets none: both the system setting and the in-app switch are honoured", async () => {
+  const css = await read("app/design.css");
+  assert.match(css, /@media \(prefers-reduced-motion: reduce\)[\s\S]*animation-duration: 1ms !important/);
+  assert.match(css, /:root\[data-motion="reduced"\] \*[\s\S]*animation-duration: 1ms !important/);
 });
 
 test("no demonstration route ships, and the AGPL glass-gl package is not a dependency", async () => {
@@ -55,24 +62,12 @@ test("no demonstration route ships, and the AGPL glass-gl package is not a depen
   assert.ok(!("glass-gl" in { ...pkg.dependencies, ...pkg.devDependencies }));
 });
 
-test("the admin sidebar's dark palette applies only in dark theme, so its labels stay readable over the light glass", async () => {
+test("the admin sidebar's dark palette applies only in dark theme, so its labels stay readable on light surfaces", async () => {
   const css = await readFile(join(app, "components/admin/admin-dashboard.css"), "utf8");
-  // Each rule whose declarations use a light ink (the dark rail's text colours) must be selected only under the dark theme.
   const rules = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)];
   for (const token of ["#fff6ef", "#fff8f0", "#ffd0a0"]) {
     const hits = rules.filter(([, sel, body]) => body.includes(token) && !sel.trim().startsWith("/*"));
     assert.ok(hits.length > 0, `${token} is still used`);
     for (const [, sel] of hits) assert.match(sel, /:root\[data-theme="dark"\]/, `${token} is set outside dark theme in: ${sel.trim()}`);
   }
-});
-
-test("a mirror whose surface is not drawn is hidden, so a hidden sidebar's glass cannot stay on the page", async () => {
-  const engine = await read("lib/liquid-glass/engine.ts");
-  assert.ok(engine.includes('s.mirrorCanvas.style.display = "none"'), "stale mirrors are not hidden");
-  assert.ok(engine.includes('if (c.style.display) c.style.display = ""'), "a mirror is not shown again when its surface returns");
-});
-
-test("the glass engine chunk is an enhancement: a failed download is caught and never raises a page error", async () => {
-  const root = await read("components/liquid-glass/glass-root.tsx");
-  assert.match(root, /import\("@\/lib\/liquid-glass\/boot"\)[\s\S]*\.catch\(/, "the engine import has no catch");
 });

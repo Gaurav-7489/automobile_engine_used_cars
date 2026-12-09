@@ -117,7 +117,7 @@ export function MarketPage() {
 
   return (
     <div className="page">
-      <PageHead title="Market Radar" lead="Asking prices from licensed listings, with the evidence behind every comparison." />
+      <PageHead title="Market prices" lead="Asking prices from licensed listings, with the evidence behind every comparison." />
       <form className="search-row" role="search" aria-label="Market search" onSubmit={(e) => { e.preventDefault(); patch({ q: qDraft.trim() || null, cleared: qDraft.trim() ? null : "1" }); }}>
         <TextField label="Search make, model or variant" className="search-q" value={qDraft} onChange={(e) => setQDraft(e.target.value)} placeholder="BMW 520d Luxury Line" enterKeyHint="search" aria-label="Search make, model or variant" />
         <Button variant="primary" type="submit">Search</Button>

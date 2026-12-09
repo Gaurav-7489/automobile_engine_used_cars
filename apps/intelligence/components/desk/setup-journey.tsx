@@ -20,7 +20,7 @@ const HIDE_KEY = "vandlabs.setupHidden";
  * The guided setup on the home desk. Each step knows by itself when it is done (from the workspace's real data), so nobody ticks
  * anything by hand. Steps that have their own screen open in a side sheet here, on the same window; the rest open as a window.
  */
-export function SetupJourney({ onStatus }: { onStatus?: (s: { website: boolean; channels: string[] }) => void }) {
+export function SetupJourney({ onStatus, carCount }: { onStatus?: (s: { website: boolean; channels: string[] }) => void; carCount?: number }) {
   const { state, can } = useWorkspace();
   const href = useScopedHref();
   const [knowledge, setKnowledge] = useState<KnowledgeStatus | null>(null);
@@ -46,7 +46,7 @@ export function SetupJourney({ onStatus }: { onStatus?: (s: { website: boolean; 
 
   if (!can("settings.view")) return null;
 
-  const cars = state.vehicles.filter((v) => v.status !== "archived").length;
+  const cars = carCount ?? state.vehicles.filter((v) => v.status !== "archived").length;
   const steps: Step[] = [
     { key: "showroom", title: "Your showroom", says: "Your name, address and phone, so customers can find you.", icon: "store", done: Boolean(state.tenant.displayName || state.tenant.name) && state.branches.length > 0, doneSays: state.tenant.displayName || state.tenant.name, action: { href: "/app/settings/business" }, actionLabel: "Check details" },
     { key: "website", title: "Connect your website", says: "We read your website so the AI can answer customers, and we bring in your cars.", icon: "link", done: websiteOn, doneSays: knowledge?.website.origin?.replace(/^https:\/\//, "") ?? "Connected", action: { sheet: "website" }, actionLabel: "Connect" },

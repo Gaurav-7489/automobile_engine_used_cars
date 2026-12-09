@@ -97,7 +97,7 @@ function Capital() {
 
   return (
     <div className="page">
-      <PageHead title="Capital & profit" lead={<button type="button" className="link-btn" style={{ color: "var(--muted)" }} onClick={() => setScopeOpen(true)} aria-label={`Change scope: ${stockLabel}, realized period ${periodLabel}`}>{stockLabel} · realized period {periodLabel}</button>}
+      <PageHead title="Money" lead={<button type="button" className="link-btn" style={{ color: "var(--muted)" }} onClick={() => setScopeOpen(true)} aria-label={`Change scope: ${stockLabel}, realized period ${periodLabel}`}>{stockLabel} · realized period {periodLabel}</button>}
         actions={<>
           <Button onClick={() => setDefsOpen(true)}>Definitions</Button>
           <Button variant="primary" className="primary-cta" onClick={() => setExportOpen(true)} disabled={!can("reports.export")} reason={!can("reports.export") ? "Export needs Owner, Manager or Finance access." : undefined}>Export</Button>

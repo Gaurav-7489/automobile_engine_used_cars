@@ -107,6 +107,15 @@ export function Shell({ children, platformAdmin = false }: { children: ReactNode
     return () => window.removeEventListener("keydown", onKey);
   }, [atHome, href, router]);
 
+  // The top bar gains a hairline and a shadow once the page scrolls under it.
+  const [scrolled, setScrolled] = useState(false);
+  useEffect(() => {
+    const onScroll = () => setScrolled(window.scrollY > 8);
+    onScroll();
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => window.removeEventListener("scroll", onScroll);
+  }, []);
+
   // Opening a window puts focus on its heading.
   useEffect(() => { const handle = window.setTimeout(() => document.getElementById("page-title")?.focus({ preventScroll: true }), 50); return () => window.clearTimeout(handle); }, [pathname]);
 
@@ -118,7 +127,7 @@ export function Shell({ children, platformAdmin = false }: { children: ReactNode
       <LiveEffects />
       <RouteLoader />
       <div className="desk-app">
-        <header className="desk-top">
+        <header className={`desk-top${scrolled ? " is-scrolled" : ""}`}>
           <Link href={href("/app/overview")} className="desk-brand" aria-label={`${dealer}, go home`} {...warmOn("/app/overview")}>
             <span className="desk-brand-mark" aria-hidden="true">{initials(dealer)}</span>
             <span className="desk-brand-text"><strong>{dealer}</strong><span>with VandLabs</span></span>
@@ -153,7 +162,7 @@ export function Shell({ children, platformAdmin = false }: { children: ReactNode
             <section className="window" key={key} aria-label={navItem?.label ?? "Window"}>
               <div className="window-bar">
                 <Link href={href("/app/overview")} className="window-home" {...warmOn("/app/overview")}><Icon name="chevronLeft" size={20} />Home</Link>
-                {parentLabel ? <span className="window-crumb">{parentLabel}</span> : null}
+                {parentLabel && key !== "overview" ? <span className="window-crumb">{parentLabel}</span> : null}
               </div>
               <SectionTabs section={key} pathname={pathname} />
               <div key={pathname} className="window-body route-enter">{gate ? <FeatureOff label={gate.label} reason={state.entitlements!.features[gate.feature!].reason} /> : children}</div>

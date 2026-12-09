@@ -53,7 +53,7 @@ export function AcquisitionPage() {
   const o = remote.data;
   return (
     <div className="page">
-      <PageHead title="Buying" lead="Which cars to buy next, from your approved sourcing data and within your budget. Unknown facts stay unknown: check condition and quotes before you buy." />
+      <PageHead title="Buy cars" lead="Which cars to buy next, from your approved sourcing data and within your budget. Unknown facts stay unknown: check condition and quotes before you buy." />
       <RemotePanel title="Acquisition research" remote={remote} rows={4}>
         {o ? (
           <>

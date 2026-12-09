@@ -66,7 +66,7 @@ export function AlertsPage() {
 
   return (
     <div className="page">
-      <PageHead title="Alerts & actions" lead="Every alert has a reason, an owner and a next step."
+      <PageHead title="Things to check" lead="Every alert has a reason, an owner and a next step."
         actions={<>
           <div className="seg" role="group" aria-label="Scope"><Button aria-pressed={mine} onClick={() => url.set({ scope: "mine" })}>My actions</Button><Button aria-pressed={!mine} onClick={() => url.set({ scope: null, mine: null })}>All permitted</Button></div>
           <Button variant="primary" className="primary-cta" onClick={() => setRulesOpen(true)} disabled={!can("alerts.rules")} reason={!can("alerts.rules") ? "Rule settings are for administrators." : undefined}>Rule settings</Button>

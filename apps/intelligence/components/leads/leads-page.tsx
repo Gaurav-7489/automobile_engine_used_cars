@@ -81,7 +81,7 @@ export function LeadsPage({ leadId }: { leadId?: string }) {
 
   return (
     <div className="page">
-      <PageHead title="Leads & customers" lead="Every enquiry, who is following it up, and what happens next."
+      <PageHead title="Customers" lead="Every enquiry, who is following it up, and what happens next."
         actions={<>
           {can("leads.export") ? <Button onClick={() => { downloadCsv("leads-export.csv", leadsForExport(rows), ["# Contact fields minimised: masked or omitted"]); toast("Exported without contact numbers."); }}>Export</Button> : null}
           <Button variant="primary" className="primary-cta" onClick={() => setAddOpen(true)} disabled={!can("leads.edit")} reason={!can("leads.edit") ? "Requires Owner, Manager or Sales access." : undefined}>Add lead</Button>

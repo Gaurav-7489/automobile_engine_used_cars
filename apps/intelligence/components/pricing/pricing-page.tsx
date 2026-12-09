@@ -56,7 +56,7 @@ export function PricingPage({ requestId }: { requestId?: string }) {
 
   return (
     <div className="page">
-      <PageHead title="Pricing" lead="Price changes backed by evidence and approved by a person." />
+      <PageHead title="Price help" lead="Price changes backed by evidence and approved by a person." />
       <Tabs label="Request queue" value={tab} onChange={(v) => url.set({ tab: v === "review" ? null : v, request: null, vehicle: null })} idPrefix="prc"
         tabs={[{ value: "review", label: "Needs review", count: reviewVehicles.length }, { value: "pending", label: "Pending", count: pending.length }, { value: "approved", label: "Approved", count: approved.length }, { value: "rejected", label: "Rejected", count: rejected.length }]} />
 

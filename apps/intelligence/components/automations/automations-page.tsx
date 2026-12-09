@@ -48,7 +48,7 @@ export function AutomationsPage() {
 
   return (
     <div className="page">
-      <PageHead title="Automations" lead="Rules that turn new leads and stage changes into follow-up tasks. Every run is recorded; nothing is sent to customers." actions={manage ? <Button variant="primary" onClick={() => setEditing(blank())}>New rule</Button> : undefined} />
+      <PageHead title="Automatic follow-ups" lead="Rules that turn new leads and stage changes into follow-up tasks. Every run is recorded; nothing is sent to customers." actions={manage ? <Button variant="primary" onClick={() => setEditing(blank())}>New rule</Button> : undefined} />
       <RemotePanel title="Automations" remote={remote} rows={5}>
         {remote.data ? (
           <>

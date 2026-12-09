@@ -126,7 +126,7 @@ export function InventoryPage() {
 
   return (
     <div className="page">
-      <PageHead title="Inventory" lead="Every car you have, from the day you buy it to the day it sells."
+      <PageHead title="Your cars" lead="Every car you have, from the day you buy it to the day it sells."
         actions={<>
           {state.live ? <a className="btn" href={`/l/${state.tenant.id}`} target="_blank" rel="noopener noreferrer">View showroom</a> : null}
           <Button onClick={() => setImportOpen(true)} disabled={!can("inventory.edit")} reason={!can("inventory.edit") ? "Import needs Owner, Manager or Inventory access." : undefined}><Icon name="upload" size={18} />Import</Button>

@@ -38,8 +38,8 @@ export function AdvertisingPage({ campaignId }: { campaignId?: string }) {
   const opened = visible.find((c) => c.id === (url.get("campaign") || campaignId || ""));
   const [promoting, setPromoting] = useState<Vehicle | null>(null);
 
-  if (!remote.data && remote.status !== "error") return <div className="page"><PageHead title="Advertising" lead="Loading…" /><PanelSkeleton rows={6} title="Advertising" /></div>;
-  if (!remote.data) return <div className="page"><PageHead title="Advertising" /><ErrorPanel title="Advertising could not load" onRetry={remote.reload} /></div>;
+  if (!remote.data && remote.status !== "error") return <div className="page"><PageHead title="Ads" lead="Loading…" /><PanelSkeleton rows={6} title="Advertising" /></div>;
+  if (!remote.data) return <div className="page"><PageHead title="Ads" /><ErrorPanel title="Advertising could not load" onRetry={remote.reload} /></div>;
   if (opened) return <div className="page"><CampaignView campaign={opened} attribution={remote.data.attribution?.[opened.id] ?? (state.live ? undefined : attributionFrom(state, opened.id))} /></div>;
 
   const available = state.vehicles.filter((v) => v.status === "available" && scope.ids.includes(v.branchId));
@@ -47,7 +47,7 @@ export function AdvertisingPage({ campaignId }: { campaignId?: string }) {
   const tab = url.get("view") === "campaigns" ? "campaigns" : "promote";
   return (
     <div className="page">
-      <PageHead title="Advertising" lead="Connect your accounts once. Then promote any car in one tap: the audience, budget and ad are made from the car itself." />
+      <PageHead title="Ads" lead="Connect your accounts once. Then promote any car in one tap: the audience, budget and ad are made from the car itself." />
       <ConnectionsHub remote={platforms} />
       <Tabs label="Advertising" idPrefix="ads" value={tab} onChange={(v) => url.set({ view: v === "promote" ? null : v })}
         tabs={[{ value: "promote", label: "Promote a car" }, { value: "campaigns", label: "Campaigns", count: running.length || undefined }]} />

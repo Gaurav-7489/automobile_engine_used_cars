@@ -1,7 +1,7 @@
 "use client";
 
 import { forwardRef, useLayoutEffect, useRef, useState, type HTMLAttributes, type RefObject } from "react";
-import type { MaterialName } from "@/lib/liquid-glass/tokens";
+type MaterialName = "subtle" | "standard" | "pronounced" | "floating" | "overlay" | "control" | "accent" | "indicator";
 
 /**
  * Explicit Liquid Glass for components that are not covered by a shared class. The registry (lib/liquid-glass/registry.ts)

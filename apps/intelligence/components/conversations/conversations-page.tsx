@@ -44,12 +44,12 @@ export function ConversationsPage() {
   };
   const choose = (id: string) => { setOpenId(id); url.set({ c: id }); const c = list.find((x) => x.id === id); if (c?.unread) void fetch(`/api/conversations/${id}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ action: "read" }) }); };
 
-  if (!remote.data && remote.status !== "error") return <div className="page"><PageHead title="Conversations" /><PanelSkeleton rows={6} /></div>;
-  if (!remote.data) return <div className="page"><PageHead title="Conversations" /><ErrorPanel title="Conversations could not load" onRetry={remote.reload} /></div>;
+  if (!remote.data && remote.status !== "error") return <div className="page"><PageHead title="Messages" /><PanelSkeleton rows={6} /></div>;
+  if (!remote.data) return <div className="page"><PageHead title="Messages" /><ErrorPanel title="Conversations could not load" onRetry={remote.reload} /></div>;
 
   return (
     <div className="page">
-      <PageHead title="Conversations" lead="Customer messages from your website, WhatsApp and Instagram." />
+      <PageHead title="Messages" lead="Customer messages from your website, WhatsApp and Instagram." />
       {!anyOn ? (
         <EmptyState title="No customer channels are switched on" actions={can("settings.view") ? <Link className="btn btn-primary" href={href("/app/settings/messaging")}>Set up channels</Link> : undefined}>
           Switch on the website chat, WhatsApp or Instagram in Settings. The AI answers customers from your published cars and passes them to your team when a person is needed.
