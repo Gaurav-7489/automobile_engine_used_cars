@@ -67,10 +67,21 @@ export function PricingPage({ requestId }: { requestId?: string }) {
         reviewVehicles.length === 0 && manualOptions.length === 0 ? <NoCandidates lastScan={SNAPSHOT_AT} /> : (
           <>
             <div className="selector-row">
-              <SelectField label="Vehicle" value={selectedVehicle?.id ?? ""} onChange={(e) => url.set({ vehicle: e.target.value || null })} options={[
-                ...reviewVehicles.map((v) => ({ value: v.id, label: `${v.id} / ${v.make} ${v.model} / ${activeDraft(drafts, v.id) ? "Draft" : "Needs review"}` })),
-                ...manualOptions.map((v) => ({ value: v.id, label: `${v.id} / ${v.make} ${v.model} · manual request` })),
-              ]} />
+              <fieldset className="vehicle-choice">
+                <legend className="choice-label">Vehicle</legend>
+                <div className="vehicle-choice-list" role="radiogroup" aria-label="Vehicle">
+                  {[
+                    ...reviewVehicles.map((v) => ({ v, status: activeDraft(drafts, v.id) ? "Draft" : "Needs review" })),
+                    ...manualOptions.map((v) => ({ v, status: "Manual request" })),
+                  ].map(({ v, status }) => (
+                    <label key={v.id} className={`vehicle-choice-row${selectedVehicle?.id === v.id ? " is-on" : ""}`}>
+                      <input type="radio" name="pricing-vehicle" value={v.id} checked={selectedVehicle?.id === v.id} onChange={() => url.set({ vehicle: v.id })} className="sr-only" />
+                      <BrandMark name={v.make} size={30} />
+                      <span className="vehicle-choice-text"><strong>{v.make} {v.model}</strong><span className="meta">{v.id} · {status}</span></span>
+                    </label>
+                  ))}
+                </div>
+              </fieldset>
               <span className="meta">{reviewVehicles.length ? `${reviewVehicles.length} vehicle${reviewVehicles.length > 1 ? "s" : ""} flagged by the review policy (${state.policy.reviewThresholdDays}-day threshold). Last scan ${formatDateTime(SNAPSHOT_AT)}.` : "No vehicle is flagged. You can still raise an authorised manual request with an explicit reason."}</span>
             </div>
             {selectedVehicle ? <Workbench key={`${selectedVehicle.id}-${selectedVehicle.version}-${selectedRequest?.id ?? "new"}`} vehicle={selectedVehicle} draft={selectedRequest} mode="draft" /> : null}

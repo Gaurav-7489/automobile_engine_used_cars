@@ -644,3 +644,17 @@ a.card:hover, button.card:hover { transform: translateY(-3px); box-shadow: var(-
 .inv-gcard-title:has(> .brand-mark), .row-title:has(> .brand-mark), .pl-card-title:has(> .brand-mark), .listing-head:has(> .brand-mark), .page-title-mark { display: flex; align-items: center; gap: 8px; }
 .inv-gcard-title:has(> .brand-mark) .brand-mark, .row-title:has(> .brand-mark) .brand-mark, .pl-card-title:has(> .brand-mark) .brand-mark { flex: none; }
 .row-title:has(> .brand-mark) { display: inline-flex; }
+
+/* ---- Pricing: the vehicle list, one row per car with its brand mark ----------------------------------------------- */
+.vehicle-choice { border: 0; padding: 0; margin: 0; display: grid; gap: 8px; min-width: 0; }
+.vehicle-choice-list { display: grid; gap: 6px; max-height: 280px; overflow: auto; }
+.vehicle-choice-row { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--radius-control); background: var(--surface); cursor: pointer; transition: border-color 160ms, background 160ms, transform 200ms var(--spring); }
+.vehicle-choice-row:hover { border-color: var(--text); transform: translateX(2px); }
+.vehicle-choice-row:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
+.vehicle-choice-row.is-on { border-color: var(--accent); background: var(--accent-subtle); }
+.vehicle-choice-text { display: grid; min-width: 0; }
+.vehicle-choice-text .meta { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (prefers-reduced-motion: reduce) { .vehicle-choice-row, .vehicle-choice-row:hover { transition: none; transform: none; } }
+.selector-row:has(> .vehicle-choice) { display: grid; grid-template-columns: 1fr; gap: 10px; align-items: stretch; }
+.selector-row:has(> .vehicle-choice) > .meta { order: 2; }
+.vehicle-choice-list { grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); max-height: 260px; }
