@@ -3,7 +3,7 @@
 import Link from "./link";
 import { CountUp } from "./motion/count-up";
 import { useEffect, useId, useRef, useState, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes, type TextareaHTMLAttributes } from "react";
-import { Icon } from "./icons";
+import { Icon, type IconName } from "./icons";
 import { Liquid, useLiquid } from "./motion/liquid";
 
 type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & {
@@ -107,8 +107,8 @@ export function Check({ label, checked, onChange, help, disabled, id }: { label:
   );
 }
 
-export function Badge({ tone = "neutral", children, outline }: { tone?: "neutral" | "accent" | "warn" | "danger" | "info"; children: ReactNode; outline?: boolean }) {
-  return <span className={`badge ${tone === "neutral" ? "" : tone} ${outline ? "badge-outline" : ""}`}>{children}</span>;
+export function Badge({ tone = "neutral", children, outline, icon }: { tone?: "neutral" | "accent" | "warn" | "danger" | "info"; children: ReactNode; outline?: boolean; icon?: IconName }) {
+  return <span className={`badge ${tone === "neutral" ? "" : tone} ${outline ? "badge-outline" : ""}`}>{icon ? <Icon name={icon} size={13} aria-hidden="true" /> : null}{children}</span>;
 }
 
 export function Notice({ tone = "neutral", children, role }: { tone?: "neutral" | "warn" | "danger" | "accent"; children: ReactNode; role?: "alert" | "status" }) {

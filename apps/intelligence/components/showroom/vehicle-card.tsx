@@ -2,6 +2,8 @@ import Link from "../link";
 import type { ReactNode } from "react";
 import type { Vehicle } from "@vandlabs/contracts";
 import { CarImage } from "./car-image";
+import { BrandMark } from "../brand-mark";
+import { Icon } from "../icons";
 import { cap, km, money, sampleLocation } from "../../lib/showroom";
 
 /**
@@ -17,10 +19,10 @@ export function ShowroomCard({ vehicle, children }: { vehicle: Vehicle; children
         {vehicle.availabilityStatus !== "available" ? <span className="sr-badge pl-card-badge">{vehicle.availabilityStatus}</span> : null}
       </div>
       <div className="pl-card-body">
-        <strong className="pl-card-title">{title}</strong>
+        <strong className="pl-card-title"><BrandMark name={vehicle.make} size={22} /> {title}</strong>
         {vehicle.variant ? <span className="meta">{vehicle.variant}</span> : null}
         <span className="pl-card-price">{money(vehicle.price)}</span>
-        <span className="meta">{[km(vehicle.mileage), cap(vehicle.fuelType), cap(vehicle.transmission), sampleLocation(vehicle.locationId)].filter(Boolean).join(" · ")}</span>
+        <span className="meta pl-card-facts"><span><Icon name="road" size={14} aria-hidden="true" />{km(vehicle.mileage)}</span><span><Icon name="fuel" size={14} aria-hidden="true" />{cap(vehicle.fuelType)}</span><span><Icon name="gearbox" size={14} aria-hidden="true" />{cap(vehicle.transmission)}</span><span>{sampleLocation(vehicle.locationId)}</span></span>
         {children}
       </div>
     </Link>

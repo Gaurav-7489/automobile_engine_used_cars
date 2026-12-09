@@ -616,3 +616,9 @@ a.card:hover, button.card:hover { transform: translateY(-3px); box-shadow: var(-
 /* ---- Visual references: car makes shown as a monogram tile, never as plain text alone ------------------------------- */
 .brand-mark { display: inline-grid; place-items: center; flex: none; border-radius: 8px; color: #f6f5ee; font-family: var(--display); font-weight: 700; letter-spacing: 0.02em; line-height: 1; box-shadow: inset 0 -2px 0 rgba(0, 0, 0, 0.18); }
 .car-combo-opt { display: flex; align-items: center; gap: 10px; }
+.brand-mark.brand-logo { background: var(--surface); color: var(--text); border: 1px solid var(--border); box-shadow: var(--sh-1); }
+.inv-thumb-none .brand-mark { box-shadow: none; }
+.row-title .brand-mark, .inv-gcard-title .brand-mark, .pl-card-title .brand-mark { vertical-align: -6px; margin-right: 2px; }
+.pl-card-facts { display: flex; flex-wrap: wrap; gap: 4px 12px; }
+.pl-card-facts > span { display: inline-flex; align-items: center; gap: 5px; }
+.pl-card-facts svg { color: var(--muted); }

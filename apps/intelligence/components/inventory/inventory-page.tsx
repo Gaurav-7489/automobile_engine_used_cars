@@ -11,7 +11,8 @@ import { SNAPSHOT_AT } from "@/lib/time";
 import { Dialog, Menu } from "../overlay";
 import { useToast } from "../toast";
 import { Badge, Button, Check, EmptyState, FormSummary, Notice, PageHead, SelectField, Skeleton, Tabs, TextField } from "../ui";
-import { Icon } from "../icons";
+import { Icon, type IconName } from "../icons";
+import { BrandMark } from "../brand-mark";
 import { useScopedHref, useUrlState, useWorkspace } from "../workspace";
 import { useRemote } from "../use-remote";
 import { RemotePanel } from "../panel";
@@ -20,6 +21,7 @@ import { STOCK_PREFILL_KEY, type StockPrefill } from "@/lib/stock-prefill";
 
 type TabKey = "all" | "available" | "reserved" | "preparation" | "sold" | "archived";
 const LIFECYCLE_LABEL: Record<Lifecycle, string> = { available: "Available", reserved: "Reserved", preparation: "In preparation", sold: "Sold", archived: "Archived" };
+const LIFECYCLE_ICON: Record<Lifecycle, IconName> = { available: "tag", reserved: "clock", preparation: "wrench", sold: "check", archived: "archive" };
 type VehiclePageData = { vehicles: Vehicle[]; total: number; page: number; size: number; counts: Record<"all" | "available" | "reserved" | "preparation" | "sold" | "archived", number>; makes: string[] };
 type SortKey = "year" | "km" | "landed" | "asking" | "age";
 
@@ -32,7 +34,7 @@ function CarThumb({ vehicle, large = false }: { vehicle: Vehicle; large?: boolea
   return (
     <span className={`inv-thumb${large ? " inv-thumb-lg" : ""}`}>
       {/* eslint-disable-next-line @next/next/no-img-element */}
-      {src ? <img src={src} alt="" loading="lazy" decoding="async" onError={() => setFailed(true)} /> : <span className="inv-thumb-none"><Icon name="car" size={large ? 28 : 18} /><span className="sr-only">No photo</span></span>}
+      {src ? <img src={src} alt="" loading="lazy" decoding="async" onError={() => setFailed(true)} /> : <span className="inv-thumb-none"><BrandMark name={vehicle.make} size={large ? 40 : 26} /><span className="sr-only">No photo</span></span>}
     </span>
   );
 }
@@ -180,9 +182,9 @@ export function InventoryPage() {
                   {pageRows.map((v) => (
                     <tr key={v.id}>
                       {selectMode ? <td className="sel"><input type="checkbox" aria-label={`Select ${v.id}`} checked={selected.includes(v.id)} onChange={() => toggleSel(v.id)} /></td> : null}
-                      <td className="pin-col"><div className="inv-car"><CarThumb vehicle={v} /><div className="inv-car-text"><Link href={href(`/app/inventory/${v.id}`)} className="row-title">{v.make} {v.model}</Link><span className="sub">{[v.id, v.variant].filter(Boolean).join(" · ")}</span>{attention(v).length ? <span className="inv-tags">{attention(v).map((a) => <span key={a} className="inv-tag">{a}</span>)}</span> : null}</div></div></td>
+                      <td className="pin-col"><div className="inv-car"><CarThumb vehicle={v} /><div className="inv-car-text"><Link href={href(`/app/inventory/${v.id}`)} className="row-title"><BrandMark name={v.make} size={20} /> {v.make} {v.model}</Link><span className="sub">{[v.id, v.variant].filter(Boolean).join(" · ")}</span>{attention(v).length ? <span className="inv-tags">{attention(v).map((a) => <span key={a} className="inv-tag">{a}</span>)}</span> : null}</div></div></td>
                       <td className="num">{v.year}</td><td className="num">{formatKm(v.km)}</td><td className="num" title="Purchase price plus transport, inspection, repairs and fees">{formatMoney(landedCost(v.costs))}</td><td className="num">{formatMoney(v.asking)}</td><td className="num">{stockAgeDays(v, SNAPSHOT_AT)} days</td>
-                      <td><div className="inv-status"><Badge tone={STATUS_TONE[v.status]}>{LIFECYCLE_LABEL[v.status]}</Badge>{needsPriceReview(v) ? <Link className="inv-review" href={href("/app/pricing", { vehicle: v.id })}>Review price</Link> : null}</div></td><td>{rowMenu(v)}</td>
+                      <td><div className="inv-status"><Badge tone={STATUS_TONE[v.status]} icon={LIFECYCLE_ICON[v.status]}>{LIFECYCLE_LABEL[v.status]}</Badge>{needsPriceReview(v) ? <Link className="inv-review" href={href("/app/pricing", { vehicle: v.id })}>Review price</Link> : null}</div></td><td>{rowMenu(v)}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -194,9 +196,9 @@ export function InventoryPage() {
                 return (
                   <li key={v.id} className={`inv-gcard ${selected.includes(v.id) ? "picked" : ""}`}>
                     <Link href={href(`/app/inventory/${v.id}`)} className="inv-gcard-media" tabIndex={-1} aria-hidden="true"><CarThumb vehicle={v} large /></Link>
-                    <span className="inv-gcard-status"><Badge tone={STATUS_TONE[v.status]}>{LIFECYCLE_LABEL[v.status]}</Badge></span>
+                    <span className="inv-gcard-status"><Badge tone={STATUS_TONE[v.status]} icon={LIFECYCLE_ICON[v.status]}>{LIFECYCLE_LABEL[v.status]}</Badge></span>
                     <div className="inv-gcard-body">
-                      <div className="inv-gcard-top"><Link href={href(`/app/inventory/${v.id}`)} className="inv-gcard-title">{v.year} {v.make} {v.model}</Link>{rowMenu(v)}</div>
+                      <div className="inv-gcard-top"><Link href={href(`/app/inventory/${v.id}`)} className="inv-gcard-title"><BrandMark name={v.make} size={22} /> {v.year} {v.make} {v.model}</Link>{rowMenu(v)}</div>
                       <span className="meta">{[v.id, v.variant].filter(Boolean).join(" · ")}</span>
                       <strong className="inv-gcard-price">{formatMoney(v.asking)}</strong>
                       <div className="inv-chips"><span>{formatKm(v.km)} km</span>{v.fuel ? <span>{v.fuel}</span> : null}{v.transmission ? <span>{v.transmission}</span> : null}</div>
