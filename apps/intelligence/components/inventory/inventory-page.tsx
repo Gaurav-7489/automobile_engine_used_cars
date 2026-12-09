@@ -319,7 +319,7 @@ function ImportDialog({ open, onClose, branchId }: { open: boolean; onClose: () 
       </>}>
       {step === 1 ? (
         <div className="stack">
-          <div className="field"><label htmlFor="csv-file">CSV file</label><input id="csv-file" className="input" type="file" accept=".csv,text/csv" onChange={async (e) => { const file = e.target.files?.[0]; if (!file) return; setFileName(file.name); setCsv(await file.text()); }} /><div className="help">Up to 500 rows. Columns are mapped in the next step.</div></div>
+          <div className="field"><label htmlFor="csv-file">CSV file</label><input id="csv-file" className="input" type="file" accept=".csv,text/csv" onChange={async (e) => { const file = e.target.files?.[0]; if (!file) return; setFileName(file.name); setCsv(await file.text()); }} /><div className="help">Excel: open the file, choose File → Save As, and pick CSV (comma delimited). Up to 500 rows. Columns are mapped in the next step.</div></div>
           <Button size="sm" onClick={() => downloadCsv("stock-import-sample.csv", SAMPLE_CSV.trim().split("\n").map((l) => l.split(",")))}>Download sample CSV</Button>
           <div className="field"><label htmlFor="csv-paste">Or paste CSV</label><textarea id="csv-paste" className="textarea" value={csv} onChange={(e) => { setCsv(e.target.value); setFileName("pasted"); }} placeholder={SAMPLE_CSV.split("\n")[0]} /></div>
         </div>
