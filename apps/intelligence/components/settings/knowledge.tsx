@@ -10,6 +10,7 @@ import { useToast } from "../toast";
 import { Badge, Button, EmptyState, FormSummary, Notice, TextArea, TextField } from "../ui";
 import { useScopedHref, useWorkspace } from "../workspace";
 import { ListSkeleton } from "./settings-skeleton";
+import { SiteConsent } from "./site-consent";
 
 const STATUS: Record<string, { label: string; tone: "accent" | "warn" | "danger" | "neutral" }> = {
   ok: { label: "Read", tone: "accent" }, never: { label: "Not read yet", tone: "neutral" }, no_consent: { label: "Reading is off", tone: "warn" }, failed: { label: "Could not read", tone: "danger" }, no_website: { label: "No website linked", tone: "warn" },
@@ -26,41 +27,14 @@ export function Knowledge() {
   const [data, setData] = useState<KnowledgeStatus | null>(null);
   const [error, setError] = useState("");
   const [editing, setEditing] = useState<KnowledgeEntry | "new" | null>(null);
-  const [refreshing, setRefreshing] = useState(false);
-  const [agreed, setAgreed] = useState(false);
-  const [accepting, setAccepting] = useState(false);
   const allowed = can("settings.admin");
   const load = async () => { const r = await call<KnowledgeStatus>("/api/settings/knowledge"); if (r.ok) { setData(r.data); setError(""); } else setError(r.data.error?.message ?? "Knowledge could not be loaded."); };
   useEffect(() => { if (allowed) void load(); }, [allowed]);
   if (!allowed) return <section className="card stack"><h2 className="h2">Knowledge</h2><Notice role="status">Only an owner can change what the AI tells customers.</Notice></section>;
 
-  const refresh = async () => {
-    setRefreshing(true);
-    const r = await call<{ result: { status: string; pages: number; passages: number; error?: string }; status: KnowledgeStatus }>("/api/settings/knowledge", { method: "POST", body: JSON.stringify({ action: "refresh" }) });
-    setRefreshing(false);
-    if (!r.ok) { toast(r.data.error?.message ?? "The website was not read.", "error"); return; }
-    setData(r.data.status);
-    const res = r.data.result;
-    toast(res.status === "ok" ? `Read ${res.pages} page${res.pages === 1 ? "" : "s"}.` : res.status === "no_website" ? "No website is linked to this workspace." : res.status === "no_consent" ? "Allow reading your website first." : res.error ?? "The website could not be read.", res.status === "ok" ? undefined : "error");
-  };
   const addToStock = (l: HeldListing) => {
     window.sessionStorage.setItem(STOCK_PREFILL_KEY, JSON.stringify(prefillFromListing({ url: l.url, title: l.title, details: l.details })));
     window.location.href = inventoryHref("/app/inventory");
-  };
-  const accept = async () => {
-    setAccepting(true);
-    const r = await call<KnowledgeStatus>("/api/settings/knowledge", { method: "POST", body: JSON.stringify({ action: "consent", version: data?.consent.version }) });
-    setAccepting(false);
-    if (!r.ok) { toast(r.data.error?.message ?? "Reading was not allowed. Nothing was changed.", "error"); return; }
-    setData(r.data);
-    setAgreed(false);
-    toast("Saved. VandLabs is reading your website now.");
-    void refresh();
-  };
-  const stop = async () => {
-    if (!window.confirm("Stop reading your website? The AI stops using its text at once. Your notes stay as they are.")) return;
-    const r = await call<KnowledgeStatus>("/api/settings/knowledge", { method: "POST", body: JSON.stringify({ action: "revoke" }) });
-    if (r.ok) { setData(r.data); toast("Reading stopped. The website’s text is out of the AI’s notes."); } else toast(r.data.error?.message ?? "Reading was not stopped.", "error");
   };
   const remove = async (e: KnowledgeEntry) => {
     if (!window.confirm(`Delete “${e.title}”? The AI stops using it at once.`)) return;
@@ -74,7 +48,6 @@ export function Knowledge() {
       <section className="card stack" aria-labelledby="kn-site-h">
         <div className="spread" style={{ flexWrap: "wrap" }}>
           <h2 className="h2" id="kn-site-h">Your website</h2>
-          {w?.origin && data?.consent.accepted ? <Button onClick={refresh} loading={refreshing} loadingLabel="Reading website…">Read now</Button> : null}
         </div>
         <p className="muted">The AI assistant on your website chat, WhatsApp and Instagram answers questions about your dealership (address, timings, services, documents, how buying works) from your website’s pages and the notes below, and links to the page it used. It reads the website again every day. Car prices and availability always come from your live stock, never from web pages.</p>
         {error ? <Notice tone="danger" role="alert">{error} <button className="link-btn" onClick={() => void load()}>Retry</button></Notice> : null}
@@ -83,34 +56,10 @@ export function Knowledge() {
           <div className="stack-sm">
             <div className="row-flex" style={{ flexWrap: "wrap" }}><Badge tone={s.tone}>{s.label}</Badge>{w.origin ? <code>{w.origin}</code> : null}</div>
             {w.origin && w.lastSuccessAt ? <span className="muted">{w.pages} page{w.pages === 1 ? "" : "s"}, {w.passages} passages · last read {formatShortDateTime(w.lastSuccessAt)}</span> : null}
-            {w.status === "failed" && w.error ? <Notice tone="warn" role="status">{w.error}. The AI keeps using what it read last time.</Notice> : null}
-            {w.origin && data?.consent.accepted ? (
-              <ul className="stack-sm" style={{ margin: 0, paddingLeft: 18 }} aria-label="What we found on your website">
-                <li>{w.lastSuccessAt ? `Website read: ${w.pages} page${w.pages === 1 ? "" : "s"} with text for the AI.` : "Waiting for the first read. It starts right after you allow it."}</li>
-                <li>{`Car listings: ${data.listings.ready} ready to add, ${data.listings.review.length} to check.`}</li>
-              </ul>
-            ) : null}
             {!w.origin ? <Notice role="status">No website is linked to this workspace. VandLabs links it when your website is set up; until then the AI answers from the notes below.</Notice> : null}
           </div>
         ) : null}
-        {w?.origin && data && !data.consent.accepted ? (
-          <div className="stack-sm" aria-labelledby="kn-consent-h">
-            <h3 className="h3" id="kn-consent-h">Allow VandLabs to read your website</h3>
-            <p className="muted">Read these before you allow it. You can stop at any time.</p>
-            <ul className="stack-sm">{data.consent.points.map((point) => <li key={point}>{point}</li>)}</ul>
-            <label className="row-flex" style={{ alignItems: "flex-start", gap: 8 }}>
-              <input type="checkbox" checked={agreed} onChange={(e) => setAgreed(e.target.checked)} />
-              <span>I am the owner or a manager of this dealership, and I allow VandLabs to read {w.origin} on these terms.</span>
-            </label>
-            <div><Button variant="primary" disabled={!agreed || !allowed} loading={accepting} loadingLabel="Saving…" onClick={accept}>Allow reading</Button></div>
-          </div>
-        ) : null}
-        {w?.origin && data?.consent.accepted ? (
-          <div className="row-flex" style={{ flexWrap: "wrap", justifyContent: "space-between", gap: 8 }}>
-            <span className="muted">Reading {w.origin} once a day{data.consent.acceptedBy ? `, allowed by ${data.consent.acceptedBy}` : ""}{data.consent.acceptedAt ? ` on ${formatShortDateTime(data.consent.acceptedAt)}` : ""}.</span>
-            <Button size="sm" variant="danger" onClick={stop}>Stop reading</Button>
-          </div>
-        ) : null}
+        {w?.origin ? <SiteConsent onChange={setData} /> : null}
       </section>
       {data && w?.origin && data.consent.accepted ? (
         <section className="card stack" aria-labelledby="kn-cars-h">

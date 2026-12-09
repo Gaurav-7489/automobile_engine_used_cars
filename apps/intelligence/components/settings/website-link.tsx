@@ -6,6 +6,7 @@ import { call, ConfirmIdentity, useReauth } from "../admin/shared";
 import { useToast } from "../toast";
 import { Badge, Button, EmptyState, FormSummary, Notice, TextField } from "../ui";
 import { ListSkeleton } from "./settings-skeleton";
+import { SiteConsent } from "./site-consent";
 
 type OwnWebsite = { id: string; site: string; prefix: string; createdAt: string; expiresAt: string | null; lastUsedAt: string | null };
 
@@ -23,6 +24,7 @@ export function WebsiteLink() {
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
   const [issued, setIssued] = useState<{ site: string; key: string } | null>(null);
+  const [consentKey, setConsentKey] = useState(0);
 
   const load = async () => {
     const r = await call<{ websites: OwnWebsite[] }>("/api/workspace/websites");
@@ -40,7 +42,8 @@ export function WebsiteLink() {
     if (!r.ok) { setErrors({ ...(r.data.error?.fields ?? {}), form: r.data.error?.message ?? "The website was not linked. Nothing was changed." }); return; }
     setIssued({ site: r.data.site, key: r.data.key });
     setSiteUrl(""); setPassword("");
-    toast(`${r.data.site} is linked.`);
+    toast(`${r.data.site} is linked. Now allow VandLabs to read it below.`);
+    setConsentKey((k) => k + 1);
     void load();
   };
 
@@ -54,13 +57,14 @@ export function WebsiteLink() {
     if (!r.ok) { setErrors({ form: r.data.error?.message ?? "The website was not disconnected. Nothing was changed." }); return; }
     setPassword("");
     toast(`${site.site} is disconnected. It no longer reads stock from this workspace.`);
+    setConsentKey((k) => k + 1);
     void load();
   };
 
   return (
     <section className="card stack" aria-labelledby="website-h">
-      <h2 className="h2" id="website-h">Dealership website</h2>
-      <p className="muted">Link your website so it reads published stock and sends enquiries to this workspace. Nothing else is read. The key is shown once.</p>
+      <h2 className="h2" id="website-h">Connect your website</h2>
+      <p className="muted">Link your website so it reads published stock and sends enquiries to this workspace. Then allow VandLabs to read its public pages, so the AI can answer customers from them. The key is shown once.</p>
       <FormSummary errors={errors.form ? { form: errors.form } : {}} />
       {issued ? (
         <Notice tone="accent" role="status">
@@ -87,6 +91,7 @@ export function WebsiteLink() {
           ))}
         </ul>
       ) : null}
+      <SiteConsent refreshKey={consentKey} />
     </section>
   );
 }
