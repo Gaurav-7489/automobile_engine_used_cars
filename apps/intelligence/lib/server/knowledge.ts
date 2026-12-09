@@ -167,11 +167,12 @@ async function saveListings(c: SqlClient, tenant: string, origin: string, listin
   for (const l of listings) {
     await c.query(
       `INSERT INTO intelligence_site_listings (tenant_id, listing_url, site_origin, title, details, state, reasons) VALUES ($1, $2, $3, $4, $5, $6, $7)
-       ON CONFLICT (tenant_id, listing_url) DO UPDATE SET site_origin = EXCLUDED.site_origin, title = EXCLUDED.title, details = EXCLUDED.details, state = EXCLUDED.state, reasons = EXCLUDED.reasons, last_seen_at = now()`,
+       ON CONFLICT (tenant_id, listing_url) DO UPDATE SET site_origin = EXCLUDED.site_origin, title = EXCLUDED.title, details = EXCLUDED.details,
+         state = CASE WHEN intelligence_site_listings.state = 'added' THEN 'added' ELSE EXCLUDED.state END, reasons = EXCLUDED.reasons, last_seen_at = now()`,
       [tenant, l.url, origin, l.title.slice(0, 160), JSON.stringify(l.details), l.reasons.length ? "review" : "ready", l.reasons]);
   }
   if (complete) {
-    await c.query("UPDATE intelligence_site_listings SET state = 'gone' WHERE tenant_id = $1 AND site_origin = $2 AND state <> 'gone' AND NOT (listing_url = ANY($3::text[]))", [tenant, origin, listings.map((l) => l.url)]);
+    await c.query("UPDATE intelligence_site_listings SET state = 'gone' WHERE tenant_id = $1 AND site_origin = $2 AND state IN ('ready', 'review') AND NOT (listing_url = ANY($3::text[]))", [tenant, origin, listings.map((l) => l.url)]);
   }
 }
 
@@ -282,10 +283,17 @@ export async function searchKnowledgeIn(c: SqlClient, tenantId: string, query: s
 
 export type KnowledgeEntry = { id: string; title: string; content: string; updatedAt: string; createdBy: string | null };
 export type HeldListing = { url: string; title: string; reasons: string[]; details: ListingDetails };
+
+/** A listing was added to stock by the dealer. It leaves the review list and keeps the stock id it was given. */
+export async function markListingAdded(tenantId: string, url: string, stockId: string): Promise<boolean> {
+  return tenantTx(tenantId.toLowerCase(), async (c) => (await c.query(
+    "UPDATE intelligence_site_listings SET state = 'added', stock_id = $3 WHERE tenant_id = $1 AND listing_url = $2 AND state IN ('ready', 'review') RETURNING listing_url",
+    [tenantId.toLowerCase(), url, stockId])).rows.length > 0);
+}
 export type KnowledgeStatus = {
   website: { origin: string | null; status: string; lastRunAt: string | null; lastSuccessAt: string | null; pages: number; passages: number; error: string | null };
   consent: { accepted: boolean; acceptedBy: string | null; acceptedAt: string | null; version: string; points: string[] };
-  listings: { ready: number; gone: number; review: HeldListing[] };
+  listings: { ready: number; readyItems: HeldListing[]; gone: number; review: HeldListing[] };
   entries: KnowledgeEntry[];
 };
 
@@ -299,12 +307,14 @@ export async function knowledgeStatus(tenantId: string): Promise<KnowledgeStatus
     const consent = origin ? await activeConsent(c, tenantId, origin) : null;
     const counts = (await c.query("SELECT state, count(*)::int AS n FROM intelligence_site_listings WHERE tenant_id = $1 AND site_origin = $2 GROUP BY state", [tenantId, origin ?? ""])).rows as { state: string; n: number }[];
     const count = (state: string) => Number(counts.find((r) => r.state === state)?.n ?? 0);
-    const held = ((await c.query("SELECT listing_url, title, reasons, details FROM intelligence_site_listings WHERE tenant_id = $1 AND state = 'review' ORDER BY title LIMIT 100", [tenantId])).rows as Record<string, unknown>[])
+    const listingRows = async (state: string) => ((await c.query("SELECT listing_url, title, reasons, details FROM intelligence_site_listings WHERE tenant_id = $1 AND state = $2 ORDER BY title LIMIT 100", [tenantId, state])).rows as Record<string, unknown>[])
       .map((r) => ({ url: String(r.listing_url), title: String(r.title), reasons: (r.reasons as string[]) ?? [], details: r.details as ListingDetails }));
+    const held = await listingRows("review");
+    const readyItems = await listingRows("ready");
     return {
       website: { origin, status: origin ? String(s?.status ?? "never") : "no_website", lastRunAt: iso(s?.last_run_at), lastSuccessAt: iso(s?.last_success_at), pages: Number(s?.pages ?? 0), passages: Number(s?.passages ?? 0), error: (s?.error as string | null) ?? null },
       consent: { accepted: Boolean(consent) && consent!.version === CONSENT_VERSION, acceptedBy: consent?.by ?? null, acceptedAt: consent?.at ?? null, version: CONSENT_VERSION, points: CONSENT_POINTS },
-      listings: { ready: count("ready"), gone: count("gone"), review: held },
+      listings: { ready: count("ready"), readyItems, gone: count("gone"), review: held },
       entries,
     };
   });

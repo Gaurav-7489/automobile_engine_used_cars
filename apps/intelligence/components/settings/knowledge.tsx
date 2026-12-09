@@ -2,12 +2,13 @@
 
 import { useEffect, useState } from "react";
 import { formatShortDateTime } from "@/lib/format";
-import type { KnowledgeEntry, KnowledgeStatus } from "@/lib/server/knowledge";
+import type { HeldListing, KnowledgeEntry, KnowledgeStatus } from "@/lib/server/knowledge";
+import { prefillFromListing, STOCK_PREFILL_KEY } from "@/lib/stock-prefill";
 import { call } from "../admin/shared";
 import { Dialog } from "../overlay";
 import { useToast } from "../toast";
 import { Badge, Button, EmptyState, FormSummary, Notice, TextArea, TextField } from "../ui";
-import { useWorkspace } from "../workspace";
+import { useScopedHref, useWorkspace } from "../workspace";
 import { ListSkeleton } from "./settings-skeleton";
 
 const STATUS: Record<string, { label: string; tone: "accent" | "warn" | "danger" | "neutral" }> = {
@@ -20,6 +21,7 @@ const STATUS: Record<string, { label: string; tone: "accent" | "warn" | "danger"
  */
 export function Knowledge() {
   const { can } = useWorkspace();
+  const inventoryHref = useScopedHref();
   const toast = useToast();
   const [data, setData] = useState<KnowledgeStatus | null>(null);
   const [error, setError] = useState("");
@@ -40,6 +42,10 @@ export function Knowledge() {
     setData(r.data.status);
     const res = r.data.result;
     toast(res.status === "ok" ? `Read ${res.pages} page${res.pages === 1 ? "" : "s"}.` : res.status === "no_website" ? "No website is linked to this workspace." : res.status === "no_consent" ? "Allow reading your website first." : res.error ?? "The website could not be read.", res.status === "ok" ? undefined : "error");
+  };
+  const addToStock = (l: HeldListing) => {
+    window.sessionStorage.setItem(STOCK_PREFILL_KEY, JSON.stringify(prefillFromListing({ url: l.url, title: l.title, details: l.details })));
+    window.location.href = inventoryHref("/app/inventory");
   };
   const accept = async () => {
     setAccepting(true);
@@ -104,8 +110,20 @@ export function Knowledge() {
         <section className="card stack" aria-labelledby="kn-cars-h">
           <h2 className="h2" id="kn-cars-h">Car listings from your website</h2>
           <p className="muted">
-            {data.listings.ready} listing{data.listings.ready === 1 ? "" : "s"} read cleanly. VandLabs never changes your stock from the website: you add each car yourself, so adding these to stock from here is not switched on yet. Until it is, add them in Inventory.
+            {data.listings.ready} listing{data.listings.ready === 1 ? "" : "s"} read cleanly. VandLabs never adds a car on its own: “Add to stock” opens the form in Inventory with the details filled in, and you complete the rest and save.
           </p>
+          {data.listings.readyItems.length ? (
+            <ul className="stack-sm" style={{ listStyle: "none", padding: 0, margin: 0 }}>
+              {data.listings.readyItems.map((l) => (
+                <li key={l.url} className="card stack-sm" style={{ padding: "12px 14px" }}>
+                  <div className="spread" style={{ flexWrap: "wrap", gap: 8 }}>
+                    <span><strong>{l.title || "Car listing"}</strong>{l.details.year || l.details.make ? <span className="muted">{` · ${[l.details.year, l.details.make, l.details.model].filter(Boolean).join(" ")}`}</span> : null}</span>
+                    <span className="row-flex" style={{ gap: 8 }}><a href={l.url} target="_blank" rel="noopener noreferrer">Open on your website</a><Button size="sm" variant="primary" onClick={() => addToStock(l)}>Add to stock</Button></span>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          ) : null}
           {data.listings.review.length ? (
             <div className="stack-sm">
               <h3 className="h3">Held for you to check ({data.listings.review.length})</h3>

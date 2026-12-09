@@ -16,6 +16,7 @@ import { useScopedHref, useUrlState, useWorkspace } from "../workspace";
 import { useRemote } from "../use-remote";
 import { RemotePanel } from "../panel";
 import { VehicleDrawer } from "./vehicle-drawer";
+import { STOCK_PREFILL_KEY, type StockPrefill } from "@/lib/stock-prefill";
 
 type TabKey = "all" | "available" | "reserved" | "preparation" | "sold" | "archived";
 const LIFECYCLE_LABEL: Record<Lifecycle, string> = { available: "Available", reserved: "Reserved", preparation: "In preparation", sold: "Sold", archived: "Archived" };
@@ -43,7 +44,14 @@ export function InventoryPage() {
   const url = useUrlState();
   const href = useScopedHref();
   const toast = useToast();
-  const [drawer, setDrawer] = useState<{ open: boolean; vehicle?: Vehicle }>({ open: false });
+  const [drawer, setDrawer] = useState<{ open: boolean; vehicle?: Vehicle; prefill?: StockPrefill }>({ open: false });
+  // Opened from Settings → Knowledge with "Add to stock" on a website listing: open the form filled in, once.
+  useEffect(() => {
+    const raw = window.sessionStorage.getItem(STOCK_PREFILL_KEY);
+    if (!raw) return;
+    window.sessionStorage.removeItem(STOCK_PREFILL_KEY);
+    try { setDrawer({ open: true, prefill: JSON.parse(raw) as StockPrefill }); } catch { /* not something we wrote: ignore */ }
+  }, []);
   const [importOpen, setImportOpen] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
   const [transition, setTransition] = useState<Vehicle | null>(null);
@@ -216,7 +224,7 @@ export function InventoryPage() {
         )}
       </RemotePanel>
 
-      <VehicleDrawer key={`${drawer.open}-${drawer.vehicle?.id}-${drawer.vehicle?.version}`} open={drawer.open} onClose={() => setDrawer({ open: false })} vehicle={drawer.vehicle} defaultBranch={scope.ids[0] ?? "koc"} />
+      <VehicleDrawer key={`${drawer.open}-${drawer.vehicle?.id}-${drawer.vehicle?.version}`} open={drawer.open} onClose={() => setDrawer({ open: false })} vehicle={drawer.vehicle} prefill={drawer.prefill} defaultBranch={scope.ids[0] ?? "koc"} />
       <ImportDialog open={importOpen} onClose={() => setImportOpen(false)} branchId={scope.ids[0] ?? ""} />
       <MoreFilters open={moreOpen} onClose={() => setMoreOpen(false)} branch={branchFilter} flag={flag} onApply={(b, f) => { url.set({ vbranch: b || null, flag: f || null, page: null }); setMoreOpen(false); }} />
       <TransitionDialog vehicle={transition} onClose={() => setTransition(null)} onDone={(ids) => ids.forEach(queueAck)} />

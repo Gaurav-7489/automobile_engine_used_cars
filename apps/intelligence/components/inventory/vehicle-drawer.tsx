@@ -10,6 +10,7 @@ import { useToast } from "../toast";
 import { Badge, Button, Check, FormSummary, Notice, RupeeField, SelectField, Tabs, TextArea, TextField } from "../ui";
 import { useWorkspace } from "../workspace";
 import { AddVehicleDrawer } from "./add-vehicle";
+import type { StockPrefill } from "@/lib/stock-prefill";
 import { ExpensesPanel, HistoryPanel, InspectionPanel } from "./vehicle-operations";
 
 type TabKey = "details" | "costs" | "expenses" | "inspection" | "media" | "documents" | "publishing" | "history";
@@ -28,8 +29,8 @@ function fromVehicle(v: Vehicle): VehicleInput {
 }
 
 /** Adding a car uses the one-page form with photos; editing keeps the sectioned editor. */
-export function VehicleDrawer(props: { open: boolean; onClose: () => void; vehicle?: Vehicle; defaultBranch: string }) {
-  return props.vehicle ? <EditVehicleDrawer {...props} /> : <AddVehicleDrawer open={props.open} onClose={props.onClose} defaultBranch={props.defaultBranch} />;
+export function VehicleDrawer(props: { open: boolean; onClose: () => void; vehicle?: Vehicle; defaultBranch: string; prefill?: StockPrefill }) {
+  return props.vehicle ? <EditVehicleDrawer {...props} /> : <AddVehicleDrawer open={props.open} onClose={props.onClose} defaultBranch={props.defaultBranch} prefill={props.prefill} />;
 }
 
 function EditVehicleDrawer({ open, onClose, vehicle, defaultBranch }: { open: boolean; onClose: () => void; vehicle?: Vehicle; defaultBranch: string }) {

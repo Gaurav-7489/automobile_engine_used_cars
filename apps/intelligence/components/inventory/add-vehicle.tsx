@@ -8,6 +8,8 @@ import { Icon } from "../icons";
 import { Drawer } from "../overlay";
 import { useToast } from "../toast";
 import { Button, FormSummary, Notice, RupeeField, SelectField, TextArea, TextField } from "../ui";
+import { call } from "../admin/shared";
+import type { StockPrefill } from "@/lib/stock-prefill";
 import { useWorkspace } from "../workspace";
 
 /** Same limits the photo route enforces; checked here first so nobody waits for an upload that will be refused. */
@@ -25,12 +27,15 @@ const rupees = (text: string) => Math.round(Number(text.replace(/[₹,\s]/g, "")
  * Adding a car, on one page: photos first, then the car, the price and the paperwork. Photos are picked up front and uploaded as
  * soon as the server has confirmed the new stock record (never to an id the browser only guessed).
  */
-export function AddVehicleDrawer({ open, onClose, defaultBranch }: { open: boolean; onClose: () => void; defaultBranch: string }) {
+export function AddVehicleDrawer({ open, onClose, defaultBranch, prefill }: { open: boolean; onClose: () => void; defaultBranch: string; prefill?: StockPrefill }) {
   const { runConfirmed, state, can, session, refresh } = useWorkspace();
   const toast = useToast();
   const permitted = state.branches.filter((b) => session.branchIds.includes(b.id));
   const startBranch = permitted.some((b) => b.id === defaultBranch) ? defaultBranch : permitted[0]?.id ?? defaultBranch;
-  const [form, setForm] = useState<VehicleInput>(() => emptyVehicleInput(startBranch));
+  const [form, setForm] = useState<VehicleInput>(() => ({
+    ...emptyVehicleInput(startBranch),
+    ...(prefill ? { make: prefill.make, model: prefill.model, year: prefill.year, km: prefill.km, fuel: prefill.fuel as VehicleInput["fuel"], registration: prefill.registration, asking: prefill.asking } : {}),
+  }));
   const [photos, setPhotos] = useState<Picked[]>([]);
   const [photoError, setPhotoError] = useState("");
   const [moreCosts, setMoreCosts] = useState(false);
@@ -119,6 +124,8 @@ export function AddVehicleDrawer({ open, onClose, defaultBranch }: { open: boole
 
     const { result, confirmed: server } = runConfirmed((s, a) => addVehicle(s, a, candidate));
     if (!result.ok) { setErrors({ ...(result.fields ?? {}), form: result.message }); return; }
+    // Added from a website listing: it leaves the review list and keeps this stock number.
+    if (prefill) void call("/api/website-listings", { method: "POST", body: JSON.stringify({ url: prefill.listingUrl, stockId: result.vehicle.id }) });
     const label = status === "available" ? "on sale" : "in preparation";
     if (!photos.length) { toast(`${result.vehicle.id} added ${label}.`); onClose(); return; }
     if (!state.live) { toast(`${result.vehicle.id} added ${label}. Sample workspace: photos are not uploaded.`); onClose(); return; }
@@ -162,6 +169,7 @@ export function AddVehicleDrawer({ open, onClose, defaultBranch }: { open: boole
         </div>
       ) : null}
       <FormSummary errors={errors} />
+      {prefill ? <Notice role="status">Filled in from {prefill.title || "a listing"} on your website. Check these against the listing, then complete the variant, gearbox, owners, acquisition date and cost.</Notice> : null}
 
       <fieldset className="av-section" disabled={busy || phase.kind === "upload-failed"}>
         <legend className="av-title"><span>Photos</span><span className="meta">{photos.length ? `${photos.length} of ${MAX_PHOTOS} · the first is the cover` : "Optional now · JPEG, PNG or WebP up to 8 MB"}</span></legend>

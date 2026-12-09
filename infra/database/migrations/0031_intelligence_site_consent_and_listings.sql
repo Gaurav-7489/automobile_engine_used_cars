@@ -25,7 +25,7 @@ CREATE TABLE intelligence_site_listings (
   site_origin text NOT NULL,
   title text NOT NULL DEFAULT '',
   details jsonb NOT NULL DEFAULT '{}'::jsonb,
-  state text NOT NULL CHECK (state IN ('ready', 'review', 'gone')),
+  state text NOT NULL CHECK (state IN ('ready', 'review', 'gone', 'added')),
   reasons text[] NOT NULL DEFAULT '{}',
   stock_id text,
   first_seen_at timestamptz NOT NULL DEFAULT now(),
