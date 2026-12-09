@@ -4,9 +4,10 @@ BEGIN;
 -- owner has accepted the consent text, and every reading is recorded.
 --   1. intelligence_site_consents: one row per dealership and website. Who accepted, when, and which consent text they saw.
 --      Revoking sets revoked_at; reading stops at once. The row is kept as the record of what was agreed.
---   2. intelligence_site_listings: car listings found on that website. Each one is either clean (added to stock, with the
---      dealer's own stock id) or held for review, with the reason. A listing that disappears from the website is marked gone
---      and its car is not sold or deleted automatically.
+--   2. intelligence_site_listings: car listings found on that website. Each one is either ready (every detail read cleanly)
+--      or held for review, with the reason. A listing that disappears from the website is marked gone. Nothing here is a stock
+--      record: stock is changed only by the dealer, so no car is added, sold or deleted by reading a website.
+--   3. intelligence_knowledge_sync may now say no_consent (reading is off until the owner accepts).
 
 CREATE TABLE intelligence_site_consents (
   tenant_id uuid NOT NULL REFERENCES organizations(id),
@@ -24,7 +25,7 @@ CREATE TABLE intelligence_site_listings (
   site_origin text NOT NULL,
   title text NOT NULL DEFAULT '',
   details jsonb NOT NULL DEFAULT '{}'::jsonb,
-  state text NOT NULL CHECK (state IN ('added', 'review', 'gone')),
+  state text NOT NULL CHECK (state IN ('ready', 'review', 'gone')),
   reasons text[] NOT NULL DEFAULT '{}',
   stock_id text,
   first_seen_at timestamptz NOT NULL DEFAULT now(),
@@ -32,6 +33,9 @@ CREATE TABLE intelligence_site_listings (
   PRIMARY KEY (tenant_id, listing_url)
 );
 CREATE INDEX intelligence_site_listings_state ON intelligence_site_listings (tenant_id, state);
+
+ALTER TABLE intelligence_knowledge_sync DROP CONSTRAINT IF EXISTS intelligence_knowledge_sync_status_check;
+ALTER TABLE intelligence_knowledge_sync ADD CONSTRAINT intelligence_knowledge_sync_status_check CHECK (status IN ('never', 'ok', 'failed', 'no_website', 'no_consent'));
 
 ALTER TABLE intelligence_site_consents ENABLE ROW LEVEL SECURITY;
 ALTER TABLE intelligence_site_consents FORCE ROW LEVEL SECURITY;

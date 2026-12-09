@@ -4,7 +4,7 @@ import { hitShared } from "@/lib/rate-limit";
 import { getPrincipal } from "@/lib/server/auth";
 import { sameOrigin } from "@/lib/server/csrf";
 import { isUuid } from "@/lib/server/db";
-import { deleteEntry, knowledgeStatus, refreshKnowledge, saveEntry, validateEntry } from "@/lib/server/knowledge";
+import { deleteEntry, grantConsent, knowledgeStatus, refreshKnowledge, revokeConsent, saveEntry, validateEntry } from "@/lib/server/knowledge";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -28,10 +28,19 @@ export async function POST(request: Request) {
   const r = await admin(request);
   if (r.error) return r.error;
   const { tenantId, name, userId } = r.principal;
-  const body = await readJson<{ action?: string; id?: string; title?: string; content?: string }>(request, 8_000);
+  const body = await readJson<{ action?: string; id?: string; title?: string; content?: string; version?: string }>(request, 8_000);
   if (!body) return problem(400, "invalid", "Send JSON.");
   const id = body.id && isUuid(body.id) ? body.id : undefined;
   try {
+    if (body.action === "consent") {
+      const granted = await grantConsent(tenantId, name, String(body.version ?? ""));
+      if (!granted.ok) return problem(422, "invalid", granted.reason);
+      return json(await knowledgeStatus(tenantId));
+    }
+    if (body.action === "revoke") {
+      await revokeConsent(tenantId);
+      return json(await knowledgeStatus(tenantId));
+    }
     if (body.action === "refresh") {
       const limit = await hitShared(`knowledge-refresh:${tenantId}`, 6, 60 * 60_000);
       if (!limit.allowed) return rateLimited("The website was read several times in the last hour. Try again later.", limit.retryAfter);

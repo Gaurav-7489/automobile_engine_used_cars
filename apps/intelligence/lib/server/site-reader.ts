@@ -69,9 +69,10 @@ export const systemResolver: Resolver = async (host) => (await dnsLookup(host, {
 const defaultFetcher: Fetcher = (url, init) => fetch(url, init);
 
 /** Fetches one public page, checking every hop. Returns null for anything we do not read (errors, non-HTML, too large). */
-export async function fetchPage(url: URL, options: { resolve?: Resolver; fetcher?: Fetcher } = {}): Promise<{ url: URL; body: string } | { refused: string }> {
+export async function fetchPage(url: URL, options: { resolve?: Resolver; fetcher?: Fetcher; types?: RegExp } = {}): Promise<{ url: URL; body: string } | { refused: string }> {
   const resolve = options.resolve ?? systemResolver;
   const fetcher = options.fetcher ?? defaultFetcher;
+  const types = options.types ?? /text\/(html|plain)|application\/xhtml/i;
   let current = url;
   for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
     const check = publicUrl(current.toString());
@@ -95,7 +96,7 @@ export async function fetchPage(url: URL, options: { resolve?: Resolver; fetcher
     }
     if (response.status !== 200) return { refused: `The page returned ${response.status}.` };
     const type = response.headers.get("content-type") ?? "";
-    if (!/text\/(html|plain)|application\/xhtml/i.test(type)) return { refused: "Not a web page." };
+    if (!types.test(type)) return { refused: "Not a web page." };
     const declared = Number(response.headers.get("content-length") ?? 0);
     if (declared > MAX_BYTES) return { refused: "The page is too large." };
     const body = await response.text();

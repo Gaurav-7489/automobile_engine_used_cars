@@ -1,4 +1,6 @@
 import { plain, tenantTx, type SqlClient } from "./db";
+import { checkListing, type ListingDetails } from "./listing-check";
+import { fetchPage, robotsAllows, systemResolver, type Resolver } from "./site-reader";
 import { siteOrigin } from "./website-connect";
 
 /**
@@ -6,18 +8,32 @@ import { siteOrigin } from "./website-connect";
  * policies, its Q&A) plus short entries the owner writes. Stored per dealership as passages and searched with PostgreSQL
  * full-text search.
  *
- * Car facts are deliberately not taken from web pages: prices and availability come only from the live records, so a cached page
- * can never make an agent quote a sold car or an old price. Car detail pages are skipped.
+ * Reading happens only after the owner has accepted the consent text for this website (intelligence_site_consents), and
+ * stops the moment it is revoked. Every request goes through the reader's checks: public https only, every redirect and
+ * address checked, robots.txt obeyed, one page at a time with a pause.
  *
- * Reading is limited to the website VandLabs linked to this workspace (its origin was validated as public https when linked),
- * same-origin pages from its sitemap, at most MAX_PAGES pages of at most MAX_PAGE_BYTES each.
+ * Car facts are deliberately not answered from web pages: prices and availability come only from the live records, so a
+ * cached page can never make an agent quote a sold car or an old price. Car detail pages are never turned into notes. They are
+ * checked into the listings review instead (intelligence_site_listings), and nothing from them reaches the stock until the
+ * dealer adds it.
  */
 
 export const MAX_PAGES = 40;
-const MAX_PAGE_BYTES = 1_500_000;
+export const MAX_LISTINGS = 60;
 const PASSAGE_CHARS = 1100;
 const MANUAL_MAX = 60;
 const STALE_MS = 20 * 3600_000;
+const PAUSE_MS = 500;
+
+/** The text the owner accepts. Changing it means a new CONSENT_VERSION, so everyone is asked again. */
+export const CONSENT_VERSION = "2026-12-09";
+export const CONSENT_POINTS = [
+  "VandLabs reads your website's public pages once a day, so the AI can answer customers from them in your name.",
+  "It reads only pages your robots.txt allows. It never logs in, never submits a form and never reads anything private.",
+  "Car listings on the site are checked. Clean ones are ready to add to your stock; any listing with a detail that does not match is held for you to review.",
+  "Nothing is added to, sold from, or deleted from your stock by reading your website. You decide every change.",
+  "You can stop at any time. Stopping removes your website text from the AI's notes straight away.",
+];
 
 export type Passage = { title: string; url: string | null; text: string; source: "website" | "manual" };
 type Fetcher = typeof fetch;
@@ -31,19 +47,26 @@ export const decode = (s: string) => s.replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, 
 });
 const squash = (s: string) => s.replace(/[\u0000-\u0008\u000b-\u001f\u007f]+/g, " ").replace(/[ \t\f\r]+/g, " ").replace(/\n\s*\n+/g, "\n").trim();
 
-/** Same-origin page addresses from a sitemap, car detail pages excluded. */
-export function sitemapUrls(xml: string, origin: string): string[] {
-  const out = new Set<string>();
+/** Same-origin addresses from a sitemap, split into information pages (for the notes) and car detail pages (for the listings review). */
+export function sitemapLocs(xml: string, origin: string): { pages: string[]; cars: string[] } {
+  const pages = new Set<string>();
+  const cars = new Set<string>();
   for (const m of xml.matchAll(/<loc>\s*([^<\s]+)\s*<\/loc>/gi)) {
     try {
       const u = new URL(decode(m[1]));
       if (u.origin !== origin || !/^https?:$/.test(u.protocol)) continue;
-      if (/^\/collection\/[^/]+/.test(u.pathname) || /^\/(api|connect|shortlist)(\/|$)/.test(u.pathname)) continue;
+      if (/^\/(api|connect|shortlist)(\/|$)/.test(u.pathname)) continue;
       u.hash = "";
-      out.add(u.toString());
+      if (/^\/collection\/[^/]+/.test(u.pathname)) cars.add(u.toString());
+      else pages.add(u.toString());
     } catch { /* not a URL */ }
   }
-  return [...out];
+  return { pages: [...pages], cars: [...cars] };
+}
+
+/** Same-origin information page addresses from a sitemap; car detail pages are excluded. */
+export function sitemapUrls(xml: string, origin: string): string[] {
+  return sitemapLocs(xml, origin).pages;
 }
 
 /** The readable text of a page: its title, its main content (navigation, scripts and styling removed) and any FAQPage Q&A. */
@@ -86,13 +109,13 @@ export function toPassages(title: string, text: string): string[] {
   return out.filter((p) => p.replace(/\s/g, "").length >= 20).slice(0, 30).map((p) => (title ? `${title}\n${p}` : p));
 }
 
-async function getText(url: string, fetcher: Fetcher, accept: string): Promise<string | null> {
-  const res = await fetcher(url, { headers: { accept, "user-agent": "VandLabs-Intelligence/1 (dealership knowledge)" }, redirect: "error", signal: AbortSignal.timeout(6000), cache: "no-store" }).catch(() => null);
-  if (!res?.ok) return null;
-  const length = Number(res.headers.get("content-length") ?? 0);
-  if (length > MAX_PAGE_BYTES) return null;
-  const body = await res.text().catch(() => "");
-  return body.length > MAX_PAGE_BYTES ? body.slice(0, MAX_PAGE_BYTES) : body;
+/** The reader's own fetch (public addresses only, every redirect checked) with the knowledge fetcher and resolver plugged in. */
+type Reach = { fetcher: Fetcher; resolve: Resolver };
+const reachOpts = (reach: Reach) => ({ fetcher: (url: string, init: { headers: Record<string, string>; redirect: "manual"; signal: AbortSignal }) => reach.fetcher(url, { ...init, cache: "no-store" }), resolve: reach.resolve });
+
+async function getXml(url: URL, reach: Reach): Promise<string | null> {
+  const got = await fetchPage(url, { ...reachOpts(reach), types: /xml/i });
+  return "body" in got ? got.body : null;
 }
 
 /* Refresh ------------------------------------------------------------------------------------------------------------------- */
@@ -103,42 +126,118 @@ async function linkedOrigin(c: SqlClient, tenantId: string): Promise<string | nu
   return row ? siteOrigin(row.site_origin) : null;
 }
 
-export type RefreshResult = { status: "ok" | "failed" | "no_website"; pages: number; passages: number; error?: string };
+/** The active consent for this website. A revoked consent does not count. */
+async function activeConsent(c: SqlClient, tenantId: string, origin: string): Promise<{ by: string; at: string; version: string } | null> {
+  const row = (await c.query("SELECT consented_by, consented_at, consent_version FROM intelligence_site_consents WHERE tenant_id = $1 AND site_origin = $2 AND revoked_at IS NULL", [tenantId, origin])).rows[0] as Record<string, unknown> | undefined;
+  return row ? { by: String(row.consented_by), at: new Date(String(row.consented_at)).toISOString(), version: String(row.consent_version) } : null;
+}
 
-/** Reads the linked website again and replaces its passages. Manual entries are untouched. A failed read keeps the previous passages. */
-export async function refreshKnowledge(tenantId: string, fetcher: Fetcher = fetch, deadline = Date.now() + 45_000): Promise<RefreshResult> {
+/** The owner accepts the consent text for the linked website. The next run may read it. */
+export async function grantConsent(tenantId: string, by: string, version: string): Promise<{ ok: true; origin: string } | { ok: false; reason: string }> {
   const tenant = tenantId.toLowerCase();
-  const origin = await tenantTx(tenant, (c) => linkedOrigin(c, tenant));
+  if (version !== CONSENT_VERSION) return { ok: false, reason: "The consent text has changed. Read it again and accept." };
+  return tenantTx(tenant, async (c) => {
+    const origin = await linkedOrigin(c, tenant);
+    if (!origin) return { ok: false as const, reason: "Connect your website first." };
+    await c.query(
+      `INSERT INTO intelligence_site_consents (tenant_id, site_origin, consented_by, consent_version) VALUES ($1, $2, $3, $4)
+       ON CONFLICT (tenant_id, site_origin) DO UPDATE SET consented_by = EXCLUDED.consented_by, consented_at = now(), consent_version = EXCLUDED.consent_version, revoked_at = NULL`,
+      [tenant, origin, by, version]);
+    return { ok: true as const, origin };
+  });
+}
+
+/** Stops reading at once. The website's text leaves the AI's notes; held listings stay for the owner to look at. */
+export async function revokeConsent(tenantId: string): Promise<{ revoked: boolean }> {
+  const tenant = tenantId.toLowerCase();
+  return tenantTx(tenant, async (c) => {
+    const r = await c.query("UPDATE intelligence_site_consents SET revoked_at = now() WHERE tenant_id = $1 AND revoked_at IS NULL RETURNING site_origin", [tenant]);
+    await c.query("DELETE FROM intelligence_knowledge WHERE tenant_id = $1 AND source = 'website'", [tenant]);
+    await c.query("UPDATE intelligence_knowledge_sync SET status = 'no_consent', pages = 0, passages = 0, error = NULL WHERE tenant_id = $1", [tenant]);
+    return { revoked: r.rows.length > 0 };
+  });
+}
+
+export type RefreshResult = { status: "ok" | "failed" | "no_website" | "no_consent"; pages: number; passages: number; error?: string };
+
+const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+
+/** Listings: a clean car is ready, a car with any unclear detail is held for review. Cars that left the website are marked gone, but only after a complete read. */
+async function saveListings(c: SqlClient, tenant: string, origin: string, listings: { url: string; title: string; details: ListingDetails; reasons: string[] }[], complete: boolean): Promise<void> {
+  for (const l of listings) {
+    await c.query(
+      `INSERT INTO intelligence_site_listings (tenant_id, listing_url, site_origin, title, details, state, reasons) VALUES ($1, $2, $3, $4, $5, $6, $7)
+       ON CONFLICT (tenant_id, listing_url) DO UPDATE SET site_origin = EXCLUDED.site_origin, title = EXCLUDED.title, details = EXCLUDED.details, state = EXCLUDED.state, reasons = EXCLUDED.reasons, last_seen_at = now()`,
+      [tenant, l.url, origin, l.title.slice(0, 160), JSON.stringify(l.details), l.reasons.length ? "review" : "ready", l.reasons]);
+  }
+  if (complete) {
+    await c.query("UPDATE intelligence_site_listings SET state = 'gone' WHERE tenant_id = $1 AND site_origin = $2 AND state <> 'gone' AND NOT (listing_url = ANY($3::text[]))", [tenant, origin, listings.map((l) => l.url)]);
+  }
+}
+
+/** Reads the linked website again, only after the owner has accepted the consent text. Replaces the website passages and refreshes the listings. A failed read keeps what it had. */
+export async function refreshKnowledge(tenantId: string, fetcher: Fetcher = fetch, deadline = Date.now() + 45_000, resolve: Resolver = systemResolver): Promise<RefreshResult> {
+  const tenant = tenantId.toLowerCase();
+  const { origin, consent } = await tenantTx(tenant, async (c) => {
+    const found = await linkedOrigin(c, tenant);
+    return { origin: found, consent: found ? await activeConsent(c, tenant, found) : null };
+  });
   const record = (r: RefreshResult) => tenantTx(tenant, (c) => c.query(
     `INSERT INTO intelligence_knowledge_sync (tenant_id, site_origin, last_run_at, last_success_at, pages, passages, status, error) VALUES ($1, $2, now(), CASE WHEN $3 = 'ok' THEN now() END, $4, $5, $3, $6)
      ON CONFLICT (tenant_id) DO UPDATE SET site_origin = EXCLUDED.site_origin, last_run_at = now(), last_success_at = CASE WHEN $3 = 'ok' THEN now() ELSE intelligence_knowledge_sync.last_success_at END,
        pages = CASE WHEN $3 = 'ok' THEN $4 ELSE intelligence_knowledge_sync.pages END, passages = CASE WHEN $3 = 'ok' THEN $5 ELSE intelligence_knowledge_sync.passages END, status = $3, error = $6`,
     [tenant, origin, r.status, r.pages, r.passages, r.error ?? null])).then(() => r);
   if (!origin) return record({ status: "no_website", pages: 0, passages: 0 });
+  if (!consent) return record({ status: "no_consent", pages: 0, passages: 0, error: "Accept the website reading in Settings first." });
 
-  const sitemap = await getText(`${origin}/sitemap.xml`, fetcher, "application/xml,text/xml");
-  const urls = sitemap ? sitemapUrls(sitemap, origin) : [];
-  if (!urls.includes(`${origin}/`)) urls.unshift(`${origin}/`);
+  const reach = { fetcher, resolve };
+  const opts = reachOpts(reach);
+  const robots = await fetchPage(new URL("/robots.txt", origin), opts);
+  const robotsText = "body" in robots ? robots.body : "";
+  const allowed = (url: string) => { const u = new URL(url); return robotsAllows(robotsText, u.pathname + u.search); };
+
+  const sitemap = await getXml(new URL("/sitemap.xml", origin), reach);
+  const locs = sitemap ? sitemapLocs(sitemap, origin) : { pages: [], cars: [] };
+  const pageUrls = [...locs.pages];
+  if (!pageUrls.includes(`${origin}/`)) pageUrls.unshift(`${origin}/`);
+
+  const timedOut = () => Date.now() > deadline;
+  const slow = () => record({ status: "failed", pages: 0, passages: 0, error: "The website was too slow to read in time" });
   const rows: { url: string; title: string; content: string; position: number }[] = [];
   let pages = 0;
-  const list = urls.slice(0, MAX_PAGES);
-  // A few pages at a time, so a normal site is read in seconds; a slow one stops at the deadline and keeps its previous passages.
-  for (let i = 0; i < list.length; i += 5) {
-    if (Date.now() > deadline) return record({ status: "failed", pages: 0, passages: 0, error: "The website was too slow to read in time" });
-    const batch = await Promise.all(list.slice(i, i + 5).map(async (url) => ({ url, html: await getText(url, fetcher, "text/html") })));
-    for (const { url, html } of batch) {
-      if (!html) continue;
-      const { title, text } = pageText(html);
-      const passages = toPassages(title, text);
-      if (!passages.length) continue;
-      pages++;
-      passages.forEach((content, position) => rows.push({ url, title: title || new URL(url).pathname, content, position }));
-    }
+  // One page at a time with a pause, as the reader rules require. A slow site stops at the deadline and keeps its previous notes.
+  for (const [index, url] of pageUrls.slice(0, MAX_PAGES).entries()) {
+    if (timedOut()) return slow();
+    if (index > 0) await sleep(PAUSE_MS);
+    if (!allowed(url)) continue;
+    const got = await fetchPage(new URL(url), opts);
+    if (!("body" in got)) continue;
+    const { title, text } = pageText(got.body);
+    const passages = toPassages(title, text);
+    if (!passages.length) continue;
+    pages++;
+    passages.forEach((content, position) => rows.push({ url: got.url.toString(), title: title || got.url.pathname, content, position }));
   }
   if (!pages) return record({ status: "failed", pages: 0, passages: 0, error: sitemap ? "No readable pages" : "The website could not be read" });
+
+  // Car detail pages go to the listings review only. Their text never becomes a note.
+  const listings: { url: string; title: string; details: ListingDetails; reasons: string[] }[] = [];
+  let carsComplete = sitemap !== null && locs.cars.length <= MAX_LISTINGS;
+  for (const url of locs.cars.slice(0, MAX_LISTINGS)) {
+    if (timedOut()) { carsComplete = false; break; }
+    await sleep(PAUSE_MS);
+    if (!allowed(url)) { carsComplete = false; continue; }
+    const got = await fetchPage(new URL(url), opts);
+    if (!("body" in got)) { carsComplete = false; continue; }
+    const { title, text } = pageText(got.body);
+    const check = checkListing(title, text, got.url.toString());
+    listings.push({ url: got.url.toString(), title, details: check.details, reasons: check.reasons });
+  }
+
   await tenantTx(tenant, async (c) => {
     await c.query("DELETE FROM intelligence_knowledge WHERE tenant_id = $1 AND source = 'website'", [tenant]);
     for (const r of rows) await c.query("INSERT INTO intelligence_knowledge (tenant_id, source, url, title, content, position) VALUES ($1, 'website', $2, $3, $4, $5)", [tenant, r.url, r.title.slice(0, 160), r.content, r.position]);
+    await saveListings(c, tenant, origin, listings, carsComplete);
   });
   return record({ status: "ok", pages, passages: rows.length });
 }
@@ -182,7 +281,13 @@ export async function searchKnowledgeIn(c: SqlClient, tenantId: string, query: s
 /* Manual entries and status ------------------------------------------------------------------------------------------------- */
 
 export type KnowledgeEntry = { id: string; title: string; content: string; updatedAt: string; createdBy: string | null };
-export type KnowledgeStatus = { website: { origin: string | null; status: string; lastRunAt: string | null; lastSuccessAt: string | null; pages: number; passages: number; error: string | null }; entries: KnowledgeEntry[] };
+export type HeldListing = { url: string; title: string; reasons: string[]; details: ListingDetails };
+export type KnowledgeStatus = {
+  website: { origin: string | null; status: string; lastRunAt: string | null; lastSuccessAt: string | null; pages: number; passages: number; error: string | null };
+  consent: { accepted: boolean; acceptedBy: string | null; acceptedAt: string | null; version: string; points: string[] };
+  listings: { ready: number; gone: number; review: HeldListing[] };
+  entries: KnowledgeEntry[];
+};
 
 export async function knowledgeStatus(tenantId: string): Promise<KnowledgeStatus> {
   return tenantTx(tenantId, async (c) => {
@@ -191,7 +296,17 @@ export async function knowledgeStatus(tenantId: string): Promise<KnowledgeStatus
     const iso = (v: unknown) => (v ? new Date(String(v)).toISOString() : null);
     const entries = ((await c.query("SELECT id, title, content, updated_at, created_by FROM intelligence_knowledge WHERE tenant_id = $1 AND source = 'manual' ORDER BY position, updated_at", [tenantId])).rows as Record<string, unknown>[])
       .map((r) => ({ id: String(r.id), title: String(r.title), content: String(r.content), updatedAt: iso(r.updated_at)!, createdBy: (r.created_by as string | null) ?? null }));
-    return { website: { origin, status: origin ? String(s?.status ?? "never") : "no_website", lastRunAt: iso(s?.last_run_at), lastSuccessAt: iso(s?.last_success_at), pages: Number(s?.pages ?? 0), passages: Number(s?.passages ?? 0), error: (s?.error as string | null) ?? null }, entries };
+    const consent = origin ? await activeConsent(c, tenantId, origin) : null;
+    const counts = (await c.query("SELECT state, count(*)::int AS n FROM intelligence_site_listings WHERE tenant_id = $1 AND site_origin = $2 GROUP BY state", [tenantId, origin ?? ""])).rows as { state: string; n: number }[];
+    const count = (state: string) => Number(counts.find((r) => r.state === state)?.n ?? 0);
+    const held = ((await c.query("SELECT listing_url, title, reasons, details FROM intelligence_site_listings WHERE tenant_id = $1 AND state = 'review' ORDER BY title LIMIT 100", [tenantId])).rows as Record<string, unknown>[])
+      .map((r) => ({ url: String(r.listing_url), title: String(r.title), reasons: (r.reasons as string[]) ?? [], details: r.details as ListingDetails }));
+    return {
+      website: { origin, status: origin ? String(s?.status ?? "never") : "no_website", lastRunAt: iso(s?.last_run_at), lastSuccessAt: iso(s?.last_success_at), pages: Number(s?.pages ?? 0), passages: Number(s?.passages ?? 0), error: (s?.error as string | null) ?? null },
+      consent: { accepted: Boolean(consent) && consent!.version === CONSENT_VERSION, acceptedBy: consent?.by ?? null, acceptedAt: consent?.at ?? null, version: CONSENT_VERSION, points: CONSENT_POINTS },
+      listings: { ready: count("ready"), gone: count("gone"), review: held },
+      entries,
+    };
   });
 }
 

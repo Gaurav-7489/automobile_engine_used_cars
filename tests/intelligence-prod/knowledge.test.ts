@@ -9,11 +9,13 @@ import { CUSTOMER_RULES, handleCustomerMessage } from "../../apps/intelligence/l
 import { runTool, type AssistantClient } from "../../apps/intelligence/lib/server/assistant";
 import { plain } from "../../apps/intelligence/lib/server/db";
 import {
-  deleteEntry, dueKnowledgeTenants, knowledgeStatus, pageText, refreshKnowledge, saveEntry, searchKnowledge, sitemapUrls, toPassages, validateEntry,
+  CONSENT_VERSION, deleteEntry, dueKnowledgeTenants, grantConsent, knowledgeStatus, pageText, refreshKnowledge, revokeConsent, saveEntry, searchKnowledge, sitemapUrls, toPassages, validateEntry,
 } from "../../apps/intelligence/lib/server/knowledge";
 
 const secs = () => Math.floor(Date.now() / 1000);
 const SITE = "https://kerala-cars.example";
+/** The fixture site resolves to a public address; the reader still checks every address it gets. */
+const PUBLIC = async () => ["93.184.216.34"];
 
 const page = (title: string, main: string, extra = "") => `<!doctype html><html><head><title>${title}</title>${extra}</head><body>
 <header><nav><a href="/">Home</a> <a href="/collection">Collection</a> Menu text</nav></header>
@@ -46,6 +48,7 @@ async function setup() {
     "INSERT INTO intelligence_api_keys(tenant_id,name,scope,location_ids,prefix,key_hash,created_by,expires_at,site_origin) VALUES($1,$2,'website',$3,$4,'x','test',now() + interval '90 days',$5)",
     [tenantId, `Website: ${new URL(origin).host}`, JSON.stringify([locationId]), prefix, origin]);
   await link(p.tenantId, p.locationIds[0], SITE, "vlk_knowa");
+  assert.ok((await grantConsent(p.tenantId, "owner@kerala.example", CONSENT_VERSION)).ok, "the owner accepts the consent text");
   await admin.query(
     "INSERT INTO vehicles(tenant_id,dealership_id,location_id,slug,stock_id,payload,publish_status,availability_status) VALUES($1,$2,$3,'v-1','V-1',$4,'published','available')",
     [p.tenantId, p.dealershipId, p.locationIds[0], JSON.stringify({ make: "Hyundai", model: "Creta", variant: "SX", year: 2021, price: 1450000, mileage: 32000, fuelType: "diesel", transmission: "manual", ownership: 1 })]);
@@ -82,9 +85,15 @@ test("refresh reads the linked website, search ranks the right passage, and a fa
   const { h, p, other } = await setup();
   try {
     const seen: string[] = [];
-    const r = await refreshKnowledge(p.tenantId, fakeFetch(SITE_PAGES, seen));
+    const r = await refreshKnowledge(p.tenantId, fakeFetch(SITE_PAGES, seen), undefined, PUBLIC);
     assert.deepEqual({ status: r.status, pages: r.pages }, { status: "ok", pages: 3 });
-    assert.ok(!seen.some((u) => u.includes("/collection/") || u.includes("evil.example")), "car pages and other sites are never fetched");
+    assert.ok(!seen.some((u) => u.includes("evil.example")), "other sites are never fetched");
+    assert.ok(seen.includes(`${SITE}/collection/2021-hyundai-creta-v-1`), "the car page is checked for the listings review");
+    const after = await knowledgeStatus(p.tenantId);
+    assert.deepEqual(after.listings.review.map((l) => l.url), [`${SITE}/collection/2021-hyundai-creta-v-1`], "held: no make in the title, so the owner reviews it");
+    assert.ok(after.listings.review[0].reasons.includes("The make was not found on the page."), "the reason is shown");
+    assert.equal(after.consent.accepted, true);
+    assert.equal(await searchKnowledge(p.tenantId, "creta 99 lakh").then((rows) => rows.length), 0, "a car page's text never becomes a note");
 
     const hours = await searchKnowledge(p.tenantId, "what are your sunday timings?");
     assert.equal(hours[0]?.url, `${SITE}/visit`);
@@ -95,14 +104,39 @@ test("refresh reads the linked website, search ranks the right passage, and a fa
 
     // Tenant isolation: the other dealership has no website and sees none of this.
     assert.deepEqual(await searchKnowledge(other.tenantId, "sunday timings"), []);
-    assert.equal((await refreshKnowledge(other.tenantId, fakeFetch(SITE_PAGES))).status, "no_website");
+    assert.equal((await refreshKnowledge(other.tenantId, fakeFetch(SITE_PAGES), undefined, PUBLIC)).status, "no_website");
 
-    const failed = await refreshKnowledge(p.tenantId, fakeFetch({}));
+    const failed = await refreshKnowledge(p.tenantId, fakeFetch({}), undefined, PUBLIC);
     assert.equal(failed.status, "failed");
     assert.equal((await searchKnowledge(p.tenantId, "sunday timings"))[0]?.url, `${SITE}/visit`, "previous passages are kept");
     const status = await knowledgeStatus(p.tenantId);
     assert.deepEqual({ origin: status.website.origin, status: status.website.status, pages: status.website.pages }, { origin: SITE, status: "failed", pages: 3 });
     assert.equal(await plain((c) => dueKnowledgeTenants(c)).then((t) => t.includes(p.tenantId)), false, "read recently, so not due");
+  } finally { await h.close(); }
+});
+
+test("nothing is read until the owner accepts; revoking stops reading and removes the website's notes", async () => {
+  const { h, p, owner } = await setup();
+  try {
+    await revokeConsent(p.tenantId);
+    const seen: string[] = [];
+    const off = await refreshKnowledge(p.tenantId, fakeFetch(SITE_PAGES, seen), undefined, PUBLIC);
+    assert.equal(off.status, "no_consent");
+    assert.deepEqual(seen, [], "not a single request while consent is off");
+    assert.equal((await knowledgeStatus(p.tenantId)).consent.accepted, false);
+
+    const stale = await grantConsent(p.tenantId, "owner@kerala.example", "2020-01-01");
+    assert.equal(stale.ok, false, "an old version of the consent text is not accepted");
+
+    assert.ok((await grantConsent(p.tenantId, owner.name, CONSENT_VERSION)).ok);
+    assert.equal((await refreshKnowledge(p.tenantId, fakeFetch(SITE_PAGES), undefined, PUBLIC)).status, "ok");
+    assert.equal((await searchKnowledge(p.tenantId, "sunday timings")).length > 0, true);
+
+    assert.equal((await revokeConsent(p.tenantId)).revoked, true);
+    assert.deepEqual(await searchKnowledge(p.tenantId, "sunday timings"), [], "the website's text leaves the notes at once");
+    const after = await refreshKnowledge(p.tenantId, fakeFetch(SITE_PAGES), undefined, PUBLIC);
+    assert.equal(after.status, "no_consent", "reading stays off after revoking");
+    assert.equal((await knowledgeStatus(p.tenantId)).consent.accepted, false);
   } finally { await h.close(); }
 });
 
@@ -126,7 +160,7 @@ test("owner notes: validated, searchable, editable, deletable, and never cross d
 test("the customer agent answers dealership questions from the website with the page link, and handles several parts in one go", async () => {
   const { h, p, owner } = await setup();
   try {
-    await refreshKnowledge(p.tenantId, fakeFetch(SITE_PAGES));
+    await refreshKnowledge(p.tenantId, fakeFetch(SITE_PAGES), undefined, PUBLIC);
     assert.ok((await saveChannel(owner, { channel: "website", enabled: true })).ok);
     const sent: unknown[] = [];
     const ai = scripted([
@@ -154,7 +188,7 @@ test("the customer agent answers dealership questions from the website with the 
 test("the dealer assistant can search the same knowledge, for any signed-in role", async () => {
   const { h, p, owner } = await setup();
   try {
-    await refreshKnowledge(p.tenantId, fakeFetch(SITE_PAGES));
+    await refreshKnowledge(p.tenantId, fakeFetch(SITE_PAGES), undefined, PUBLIC);
     const r = await runTool(owner, "search_dealership_knowledge", { query: "exchange old car" });
     assert.ok(r.ok);
     assert.match(JSON.stringify(r.result), /evaluate your old car/);
