@@ -18,12 +18,16 @@ const RULES: Rule[] = [
   { sel: ".cc-panel", material: "overlay", mirror: "inner", layer: 60, fades: true },
   // Floating chrome.
   { sel: ".ask-fab, .cc-launch", material: "floating", mirror: "auto", layer: 50, interactive: true },
-  { sel: ".topbar, .rail, .bottom-nav, .sr-header, .adm-side, .compare-tray, .landing-header, .onb-actions, .assistant:not(.compact) .chat-form", material: "floating", mirror: "auto", layer: 40 },
+  { sel: ".topbar, .desk-top, .rail, .bottom-nav, .sr-header, .adm-side, .compare-tray, .landing-header, .onb-actions, .assistant:not(.compact) .chat-form", material: "floating", mirror: "auto", layer: 40 },
   // Prominent actions and small controls (they fade when disabled, so their opacity is followed).
   { sel: ".btn-primary", material: "accent", layer: 20, interactive: true, fades: true },
-  { sel: ".topbar .icon-btn, .topbar .avatar, .topbar .search-trigger, .topbar .branch-select .btn, .sr-header .icon-btn, .login-theme .icon-btn, .overlay-head .icon-btn, .ask-head .icon-btn, .adm-round, .adm-notifications", material: "control", layer: 45, interactive: true, fades: true },
+  { sel: ".topbar .icon-btn, .topbar .avatar, .topbar .search-trigger, .topbar .branch-select .btn, .desk-top .icon-btn, .desk-top .avatar, .desk-top .branch-select .btn, .sr-header .icon-btn, .login-theme .icon-btn, .overlay-head .icon-btn, .ask-head .icon-btn, .adm-round, .adm-notifications", material: "control", layer: 45, interactive: true, fades: true },
   // Segmented controls and the sign-in card.
   { sel: ".section-tabs, .liquid-seg, .login-form", material: "pronounced", layer: 10 },
+  // The one-window app: the window and the home screen panels.
+  { sel: ".window, .setup", material: "standard", layer: 4 },
+  { sel: "a.tile, a.need, .setup-step, .setup-peek", material: "standard", layer: 6, interactive: true, overrides: { deform: 0.35 } },
+  { sel: ".all-clear, .working, .setup-done", material: "standard", layer: 5 },
   // Content surfaces.
   { sel: ".table-wrap", material: "subtle", layer: 5 },
   // Cards that are links or buttons swell under the pointer and dent when pressed.

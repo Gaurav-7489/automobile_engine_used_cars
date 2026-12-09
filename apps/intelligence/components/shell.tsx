@@ -3,12 +3,11 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { Brand } from "./brand";
 import { Icon } from "./icons";
 import { Dialog } from "./overlay";
 import { Menu } from "./overlay";
 import { LiveEffects } from "./live-effects";
-import { GlobalSearch, SearchTrigger } from "./search";
+import { GlobalSearch } from "./search";
 import { ToastProvider } from "./toast";
 import { Button } from "./ui";
 import { defaultBranchOf, useScopedHref, useUrlState, useWorkspace } from "./workspace";
@@ -27,7 +26,7 @@ import { clearRemoteCache, warm } from "@/lib/remote-cache";
 /** Pointer, focus or touch on a destination starts loading its data, so it is usually ready before the click lands. */
 const warmOn = (path: string) => ({ onPointerEnter: () => warm(path), onFocus: () => warm(path), onTouchStart: () => warm(path) });
 
-const SHORTCUTS: [string, string][] = [["Ctrl / ⌘ + K", "Open global search"], ["Ctrl / ⌘ + J", "Open the assistant"], ["/", "Open global search (outside fields)"], ["↑ ↓ then Enter", "Select and open a search result"], ["Esc", "Close a dialog, drawer or menu"], ["← → Home End", "Move between tabs"], ["Tab / Shift + Tab", "Move through controls; focus is always visible"]];
+const SHORTCUTS: [string, string][] = [["Ctrl / ⌘ + K", "Open global search"], ["Ctrl / ⌘ + J", "Open the assistant"], ["/", "Open global search (outside fields)"], ["Esc", "Back to Home"], ["↑ ↓ then Enter", "Select and open a search result"], ["Esc", "Close a dialog, drawer or menu"], ["← → Home End", "Move between tabs"], ["Tab / Shift + Tab", "Move through controls; focus is always visible"]];
 
 /** A feature the dealership does not have: an explanation instead of a page that would only fail to load. */
 function FeatureOff({ label, reason }: { label: string; reason: string }) {
@@ -77,45 +76,10 @@ function BranchSelect() {
   );
 }
 
-/** Menu items in their groups, in order, skipping empty groups. */
-function groupNav<T extends { group: string }>(items: T[]): [string, T[]][] {
-  const out = new Map<string, T[]>();
-  for (const item of items) out.set(item.group, [...(out.get(item.group) ?? []), item]);
-  return [...out.entries()];
-}
-
-function MoreSheet({ open, onClose, platformAdmin }: { open: boolean; onClose: () => void; platformAdmin: boolean }) {
-  const href = useScopedHref();
-  const { state, session, scope } = useWorkspace();
-  const router = useRouter();
-  const url = useUrlState();
-  const permitted = state.branches.filter((b) => session.branchIds.includes(b.id));
-  const signOut = async () => { await fetch("/api/auth/logout", { method: "POST" }); clearRemoteCache(); router.push("/login"); router.refresh(); };
-  return (
-    <Dialog open={open} onClose={onClose} title="Menu" size="w480">
-      <nav aria-label="All destinations" className="rail-nav sheet-nav">
-        {groupNav(visibleNav(session.role, state.entitlements)).map(([group, items]) => (
-          <div key={group} className="nav-group" role="group" aria-label={group}>
-            <span className="nav-group-label" aria-hidden="true">{group}</span>
-            {items.map((item) => <Link key={item.key} href={href(item.href)} prefetch className="nav-link" onClick={onClose} {...warmOn(item.href)}><Icon name={item.icon} size={18} />{item.label}</Link>)}
-          </div>
-        ))}
-      </nav>
-      <hr className="divider" />
-      <div className="field"><label htmlFor="mobile-branch">Branch scope</label>
-        <select id="mobile-branch" className="select" value={scope.value} onChange={(e) => { url.set({ branch: e.target.value === defaultBranchOf(state) ? null : e.target.value, cursor: null }); }}>
-          {permitted.length > 1 ? <option value={ALL_BRANCHES}>All permitted branches</option> : null}
-          {permitted.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
-        </select>
-      </div>
-      <Link href="/app/settings/security" className="btn" onClick={onClose}>Account, security and appearance</Link>
-      <Link href="/install" className="btn" onClick={onClose}>Install app</Link>
-      {platformAdmin ? <Link href="/admin" className="btn" onClick={onClose}><Icon name="shield" size={18} />VandLabs admin console</Link> : null}
-      <Button onClick={signOut}><Icon name="logout" size={18} />Sign out</Button>
-    </Dialog>
-  );
-}
-
+/**
+ * The one-window frame. Home is the desk. Every other place opens as a window over it, with one large Home button to go back,
+ * so nobody has to learn a menu. Search and the assistant sit in the top bar as one "find or ask" box.
+ */
 export function Shell({ children, platformAdmin = false }: { children: ReactNode; platformAdmin?: boolean }) {
   const { state, session, scope, demoState } = useWorkspace();
   const pathname = usePathname();
@@ -123,11 +87,13 @@ export function Shell({ children, platformAdmin = false }: { children: ReactNode
   const router = useRouter();
   const [searchOpen, setSearchOpen] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
-  const [moreOpen, setMoreOpen] = useState(false);
   const { item: navItem, section: key } = navFor(pathname);
   const gate = navItem?.feature && !entitled(state.entitlements, navItem.feature) ? navItem : null;
   const counts = sumAlertCounts(state.alertCounts, scope.ids);
   const urgent = counts.critical + counts.overdue;
+  const atHome = navItem?.key === "overview";
+  const parentLabel = navFor(pathname).item?.parent ? visibleNav(session.role, state.entitlements).find((n) => n.key === key)?.label : null;
+  const manyBranches = state.branches.filter((b) => session.branchIds.includes(b.id)).length > 1;
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -135,98 +101,78 @@ export function Shell({ children, platformAdmin = false }: { children: ReactNode
       const typing = target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.tagName === "SELECT" || target.isContentEditable);
       if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k") { event.preventDefault(); setSearchOpen(true); }
       else if (event.key === "/" && !typing && !event.ctrlKey && !event.metaKey) { event.preventDefault(); setSearchOpen(true); }
+      else if (event.key === "Escape" && !typing && !atHome && !document.querySelector("[role=dialog]")) router.push(href("/app/overview"));
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, []);
+  }, [atHome, href, router]);
 
-  // Route changes restore useful focus: the new page heading.
+  // Opening a window puts focus on its heading.
   useEffect(() => { const handle = window.setTimeout(() => document.getElementById("page-title")?.focus({ preventScroll: true }), 50); return () => window.clearTimeout(handle); }, [pathname]);
 
   const signOut = async () => { await fetch("/api/auth/logout", { method: "POST" }); clearRemoteCache(); router.push("/login"); router.refresh(); };
-  const allowedNav = visibleNav(session.role, state.entitlements);
-  const bottom = allowedNav.filter((n) => ["overview", "market", "inventory", "leads"].includes(n.key));
-  const railNav = useRef<HTMLElement>(null);
-  const bottomNav = useRef<HTMLElement>(null);
+  const dealer = state.tenant.displayName || state.tenant.name || "VandLabs";
 
   return (
     <ToastProvider>
       <LiveEffects />
       <RouteLoader />
-      <div className="app">
-        <aside className="rail" aria-label="Workspace">
-          <Link href={href("/app/overview")} className="brand" aria-label="VandLabs, go to Overview"><Brand sub /></Link>
-          <nav aria-label="Primary" className="rail-nav" ref={railNav}>
-            <GlassIndicator host={railNav} selector='.nav-link[aria-current="page"]' deps={[key, allowedNav.length]} />
-            {groupNav(allowedNav).map(([group, items]) => (
-              <div key={group} className="nav-group" role="group" aria-label={group}>
-                <span className="nav-group-label" aria-hidden="true">{group}</span>
-                {items.map((item) => (
-                  <Link key={item.key} href={href(item.href)} prefetch className="nav-link" aria-current={key === item.key ? "page" : undefined} {...warmOn(item.href)}>
-                    <Icon name={item.icon} size={18} /><span className="nav-label label-text">{item.label}</span>
-                    {item.key === "overview" && urgent > 0 ? <span className="nav-badge" aria-label={`${urgent} urgent`}>{urgent}</span> : null}
-                  </Link>
-                ))}
-              </div>
-            ))}
-          </nav>
-          <div className="rail-foot">
-            <div className="who"><span className="who-mark" aria-hidden="true">{initials(state.tenant.name || "VandLabs")}</span><span className="who-text"><strong>{state.tenant.name}</strong><span>{ROLE_LABEL[session.role]}{demoState === "empty" ? " · Empty-state preview" : ""}</span></span></div>
-          </div>
-        </aside>
-        <header className="topbar">
-          <div className="mobile-brand"><Brand sub={false} /></div>
-          <SearchTrigger onOpen={() => setSearchOpen(true)} />
-          <span className="spacer" />
-          <button type="button" className="icon-btn only-mobile" aria-label="Search" onClick={() => setSearchOpen(true)}><Icon name="search" /></button>
-          <div className="hide-mobile"><BranchSelect /></div>
-          <ThemeToggle />
-          <Link href={href("/app/alerts")} className="icon-btn hide-mobile" aria-label={urgent ? `Alerts: ${urgent} urgent` : "Alerts"}><Icon name="bell" />{urgent ? <span className="dot" aria-hidden="true" /> : null}</Link>
-          <button type="button" className="icon-btn hide-mobile" aria-label="Help and keyboard shortcuts" onClick={() => setHelpOpen(true)}><Icon name="help" /></button>
-          <div className="hide-mobile">
-            <Menu label={`Profile menu for ${session.name}`} buttonClass="avatar" text={initials(session.name)}>
+      <div className="desk-app">
+        <header className="desk-top">
+          <Link href={href("/app/overview")} className="desk-brand" aria-label={`${dealer}, go home`} {...warmOn("/app/overview")}>
+            <span className="desk-brand-mark" aria-hidden="true">{initials(dealer)}</span>
+            <span className="desk-brand-text"><strong>{dealer}</strong><span>with VandLabs</span></span>
+          </Link>
+          <button type="button" className="desk-find" onClick={() => setSearchOpen(true)} aria-label="Find a car or a customer, or ask anything">
+            <Icon name="search" size={18} /><span className="desk-find-text">Find a car or a customer, or ask anything</span><span className="kbd hide-mobile" aria-hidden="true">/</span>
+          </button>
+          <div className="desk-actions">
+            {manyBranches ? <div className="hide-mobile"><BranchSelect /></div> : null}
+            <Link href={href("/app/alerts")} className="icon-btn" aria-label={urgent ? `Things to check: ${urgent} urgent` : "Things to check"}><Icon name="bell" />{urgent ? <span className="dot" aria-hidden="true" /> : null}</Link>
+            <Menu label={`Menu for ${session.name}`} buttonClass="avatar" text={initials(session.name)} align="right">
               {(close) => (
                 <>
-                  <div className="menu-label" role="presentation">{session.name}<br />{session.email} · {ROLE_LABEL[session.role]}</div><hr />
-                  <Link role="menuitem" href={href("/app/settings/security")} onClick={close}>Account, security and appearance</Link>
-                  <Link role="menuitem" href="/showroom" onClick={close}>Public showroom</Link>
+                  <div className="menu-label" role="presentation">{session.name}<br />{ROLE_LABEL[session.role]}{demoState ? " · sample data" : ""}</div><hr />
+                  <Link role="menuitem" href={href("/app/settings/business")} onClick={close}>Settings</Link>
+                  <Link role="menuitem" href={href("/app/settings/security")} onClick={close}>My account and password</Link>
+                  <button role="menuitem" onClick={() => { close(); setHelpOpen(true); }}>Help</button>
+                  <Link role="menuitem" href="/showroom" onClick={close}>My public showroom</Link>
                   <Link role="menuitem" href="/install" onClick={close}>Install the app</Link>
                   {platformAdmin ? <Link role="menuitem" href="/admin" onClick={close}>VandLabs admin console</Link> : null}
+                  <div className="menu-row" role="presentation"><ThemeToggle /></div>
                   <button role="menuitem" onClick={signOut}><Icon name="logout" size={18} />Sign out</button>
                 </>
               )}
             </Menu>
           </div>
-          <button type="button" className="btn btn-ghost only-mobile accent-text" onClick={() => setMoreOpen(true)} aria-haspopup="dialog">Menu</button>
         </header>
-        <main className="main" id="content" tabIndex={-1}>
-          <div className="main-inner">
-            <div className="meta only-mobile" style={{ marginBottom: 8 }}>{scope.label}</div>
-            <SectionTabs section={key} pathname={pathname} />
-            <div key={pathname} className="route-enter">{gate ? <FeatureOff label={gate.label} reason={state.entitlements!.features[gate.feature!].reason} /> : children}</div>
-          </div>
+        <main className="desk-main" id="content" tabIndex={-1}>
+          {atHome ? (
+            <div key={pathname} className="desk-enter">{children}</div>
+          ) : (
+            <section className="window" key={key} aria-label={navItem?.label ?? "Window"}>
+              <div className="window-bar">
+                <Link href={href("/app/overview")} className="window-home" {...warmOn("/app/overview")}><Icon name="chevronLeft" size={20} />Home</Link>
+                {parentLabel ? <span className="window-crumb">{parentLabel}</span> : null}
+              </div>
+              <SectionTabs section={key} pathname={pathname} />
+              <div key={pathname} className="window-body route-enter">{gate ? <FeatureOff label={gate.label} reason={state.entitlements!.features[gate.feature!].reason} /> : children}</div>
+            </section>
+          )}
         </main>
-        <nav className="bottom-nav" aria-label="Primary mobile" ref={bottomNav}>
-          <GlassIndicator host={bottomNav} selector='[aria-current="page"]' deps={[key, bottom.length]} />
-          {bottom.map((item) => <Link key={item.key} href={href(item.href)} prefetch aria-current={key === item.key ? "page" : undefined} {...warmOn(item.href)}><Icon name={item.icon} /><span>{item.short}</span></Link>)}
-          <button type="button" onClick={() => setMoreOpen(true)} aria-haspopup="dialog" aria-current={!bottom.some((b) => b.key === key) ? "page" : undefined}><Icon name="menu" /><span>More</span></button>
-        </nav>
       </div>
       {entitled(state.entitlements, "assistant") ? <AssistantDock /> : null}
       <GlobalSearch open={searchOpen} onClose={() => setSearchOpen(false)} />
-      <MoreSheet platformAdmin={platformAdmin} open={moreOpen} onClose={() => setMoreOpen(false)} />
-      <Dialog open={helpOpen} onClose={() => setHelpOpen(false)} title="Help and keyboard shortcuts" description="Documentation opens in a new tab. Shortcuts work on every page." footer={<Button variant="primary" onClick={() => setHelpOpen(false)}>Done</Button>}>
-        <dl className="kv">{SHORTCUTS.map(([k, v]) => <div key={k}><dt>{v}</dt><dd><span className="kbd">{k}</span></dd></div>)}</dl>
-        <p className="meta">Branch scope, filters, sort, tab and page cursor are held in the address bar, so Back restores them. Switching workspace clears cached private data.</p>
-        <section className="help-contact" aria-labelledby="help-contact-title">
+      <Dialog open={helpOpen} onClose={() => setHelpOpen(false)} title="Help" description="We are here for you." footer={<Button variant="primary" onClick={() => setHelpOpen(false)}>Close</Button>}>
+        <section className="help-contact stack" aria-labelledby="help-contact-title">
           <h3 className="h3" id="help-contact-title">Talk with us</h3>
-          <p className="muted">Questions, feedback or a problem? Write to <a className="accent-text" href={`mailto:${SUPPORT_EMAIL}`}>{SUPPORT_EMAIL}</a>. A person reads every message.</p>
+          <p className="muted">Stuck, or something looks wrong? Write to <a className="accent-text" href={`mailto:${SUPPORT_EMAIL}`}>{SUPPORT_EMAIL}</a>. A real person reads every message.</p>
           <div className="row-flex">
-            <a className="btn btn-sm" href={supportMailto("Feedback", `Page: ${typeof window === "undefined" ? "" : window.location.pathname}\n\n`)}>Send feedback</a>
             <a className="btn btn-sm" href={supportMailto("Problem report", `Page: ${typeof window === "undefined" ? "" : window.location.pathname}\nWhat happened:\n\nWhat I expected:\n`)}>Report a problem</a>
             <a className="btn btn-sm" href={supportMailto("Talk with VandLabs")}>Talk with us</a>
           </div>
         </section>
+        <details className="help-shortcuts"><summary>Keyboard shortcuts</summary><dl className="kv">{SHORTCUTS.map(([k, v]) => <div key={k}><dt>{v}</dt><dd><span className="kbd">{k}</span></dd></div>)}</dl></details>
       </Dialog>
     </ToastProvider>
   );

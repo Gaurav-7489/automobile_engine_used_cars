@@ -14,7 +14,7 @@ type OwnWebsite = { id: string; site: string; prefix: string; createdAt: string;
  * Links the owner's own website to this workspace. The website then reads published stock and records enquiries here. The key is shown
  * once; the website keeps it as VANDLABS_API_KEY. Linking and disconnecting each need their own fresh Google confirmation.
  */
-export function WebsiteLink() {
+export function WebsiteLink({ embedded = false }: { embedded?: boolean } = {}) {
   const toast = useToast();
   const auth = useReauth();
   const [sites, setSites] = useState<OwnWebsite[] | null>(null);
@@ -62,9 +62,9 @@ export function WebsiteLink() {
   };
 
   return (
-    <section className="card stack" aria-labelledby="website-h">
-      <h2 className="h2" id="website-h">Connect your website</h2>
-      <p className="muted">Link your website so it reads published stock and sends enquiries to this workspace. Then allow VandLabs to read its public pages, so the AI can answer customers from them. The key is shown once.</p>
+    <section className={embedded ? "stack" : "card stack"} aria-labelledby="website-h">
+      <h2 className={embedded ? "sr-only" : "h2"} id="website-h">Connect your website</h2>
+      <p className="muted">Type your website address and press Link website. Your cars and customer messages then come here, and the AI learns from your public pages.</p>
       <FormSummary errors={errors.form ? { form: errors.form } : {}} />
       {issued ? (
         <Notice tone="accent" role="status">
