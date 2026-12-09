@@ -1,21 +1,34 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { ChannelState } from "@/lib/server/channels";
 import type { InboxState } from "@/lib/server/lead-inbox";
 import { formatDateTime } from "@/lib/format";
 import { useRemote } from "../use-remote";
 import { useToast } from "../toast";
-import { Badge, Button, Notice, PanelSkeleton, PasswordField, TextField } from "../ui";
-import { ConfirmIdentity, useReauth } from "../admin/shared";
+import { Badge, Button, Notice, PanelSkeleton, TextField } from "../ui";
+import { PlatformMark } from "../advertising/connections-hub";
+import { useUrlState } from "../workspace";
+import { Icon } from "../icons";
 
 type Data = { channels: ChannelState[]; aiReady: boolean; aiProvider?: string; metaReady: boolean; webhookUrl: string; canManage: boolean; voiceReady: boolean; voiceToolsUrl: string; voiceWebhookUrl: string; inbox: InboxState };
 
 const HELP: Record<string, string> = {
   website: "A chat button on your public car pages. It answers from your published cars and passes customers to your team.",
-  whatsapp: "Your WhatsApp Business number through Meta's WhatsApp Cloud API. Customers who message it become leads.",
-  instagram: "Direct messages to your Instagram professional account.",
+  whatsapp: "Log in with the Facebook account that owns your WhatsApp Business number. Customers who message it become leads.",
+  instagram: "Log in with Facebook: the Instagram account linked to your dealership's Page answers its direct messages.",
   phone: "An AI assistant that answers your dealership number in Hindi and English, from your live stock. It announces itself and the recording, takes the caller's details, transfers to your team when asked, and logs every call on a lead with a call-back task.",
+};
+
+/** WhatsApp and Instagram connect on Meta's own login screen, like signing in to the app itself: nothing is copied or pasted. */
+const LOGIN: Record<string, { href: string; label: string }> = {
+  whatsapp: { href: "/api/advertising/accounts/whatsapp?back=messaging", label: "Log in with WhatsApp" },
+  instagram: { href: "/api/advertising/accounts/meta?back=messaging", label: "Log in with Facebook" },
+};
+
+const OUTCOME: Record<string, string> = {
+  cancelled: "The login was cancelled. Nothing changed.", forbidden: "Only an owner or manager can connect accounts.",
+  unavailable: "This login is not set up for this workspace yet.", failed: "The login did not finish. Try again.",
 };
 
 /** Settings → Customer messaging: which channels the AI agent answers on. Each one is off until switched on here. */
@@ -23,23 +36,28 @@ export function Messaging() {
   const remote = useRemote<Data>("/api/settings/messaging");
   const toast = useToast();
   const [editing, setEditing] = useState<string | null>(null);
-  const [form, setForm] = useState({ externalId: "", token: "", password: "", displayName: "" });
-  const auth = useReauth();
+  const [form, setForm] = useState({ externalId: "", displayName: "" });
   const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
+  const url = useUrlState();
+  const flag = url.get("ads");
+  const told = useRef("");
+  // Back from Meta's login screen: say how it went, once.
+  useEffect(() => {
+    if (!flag || told.current === flag) return;
+    told.current = flag;
+    if (flag === "connected") toast("Connected. Customers' messages now reach your team.");
+    else setError(url.get("reason") || OUTCOME[flag] || OUTCOME.failed);
+  }, [flag, toast, url]);
 
   const save = async (channel: string, enabled: boolean, details = false) => {
     setBusy(channel); setError("");
     try {
-      if (details && form.token) {
-        const failed = await auth.confirm(form.password, { action: "settings.messaging" });
-        if (failed) { setError(failed); setBusy(""); return; }
-      }
-      const r = await fetch("/api/settings/messaging", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ channel, enabled, ...(details ? { externalId: form.externalId, token: form.token || undefined, displayName: form.displayName || undefined } : {}) }) });
+      const r = await fetch("/api/settings/messaging", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ channel, enabled, ...(details ? { externalId: form.externalId, displayName: form.displayName || undefined } : {}) }) });
       const b = await r.json().catch(() => ({}));
       if (!r.ok) { setError(b?.error?.message ?? "Could not save."); setBusy(""); return; }
       toast(enabled ? "Switched on." : "Switched off.");
-      setEditing(null); setForm({ externalId: "", token: "", password: "", displayName: "" });
+      setEditing(null); setForm({ externalId: "", displayName: "" });
       remote.reload();
     } catch { setError("We could not reach the server."); }
     setBusy("");
@@ -57,8 +75,9 @@ export function Messaging() {
       {error ? <Notice tone="danger" role="alert">{error}</Notice> : null}
       <div className="ad-accounts">
         {d.channels.map((c) => (
-          <div key={c.channel} className="ad-account" style={{ alignItems: "flex-start" }}>
-            <div style={{ flex: "1 1 280px" }}>
+          <div key={c.channel} className={`ad-account channel-row tone-${c.channel}`}>
+            {c.channel === "whatsapp" || c.channel === "instagram" ? <PlatformMark id={c.channel} size={40} /> : <span className={`channel-glyph glyph-${c.channel}`} aria-hidden="true"><Icon name={c.channel === "phone" ? "phone" : "message"} size={20} /></span>}
+            <div className="channel-body">
               <strong>{c.label}</strong>
               <span className="meta">{c.enabled && c.displayName ? c.displayName : HELP[c.channel]}</span>
               {editing === c.channel && c.channel === "phone" ? (
@@ -68,14 +87,6 @@ export function Messaging() {
                   <p className="meta">The agent&apos;s tools call <code>{d.voiceToolsUrl}</code> and finished calls are sent to <code>{d.voiceWebhookUrl}</code>.</p>
                   <div className="row-flex"><Button variant="primary" size="sm" loading={busy === c.channel} disabled={!form.externalId || !form.displayName} onClick={() => save(c.channel, true, true)}>Switch on</Button><Button size="sm" onClick={() => setEditing(null)}>Cancel</Button></div>
                 </div>
-              ) : editing === c.channel ? (
-                <div className="stack-sm mt-2">
-                  <TextField label={c.channel === "whatsapp" ? "Phone number ID" : "Instagram account ID"} inputMode="numeric" value={form.externalId} onChange={(e) => setForm({ ...form, externalId: e.target.value.trim() })} help={c.channel === "whatsapp" ? "Meta Business Manager → WhatsApp → API setup." : "Instagram professional account ID linked to your Facebook Page."} />
-                  <PasswordField label="Access token" value={form.token} onChange={(e) => setForm({ ...form, token: e.target.value })} help="A permanent system-user token. Stored encrypted." />
-                  <ConfirmIdentity needsPassword={auth.needsPassword} password={form.password} onPassword={(v) => setForm({ ...form, password: v })} />
-                  <p className="meta">In your Meta app, set the webhook to <code>{d.webhookUrl}</code> and subscribe to {c.channel === "whatsapp" ? "messages" : "Instagram messages"}.</p>
-                  <div className="row-flex"><Button variant="primary" size="sm" loading={busy === c.channel} disabled={!form.externalId || !form.token || (auth.needsPassword && !form.password)} onClick={() => save(c.channel, true, true)}>Check and switch on</Button><Button size="sm" onClick={() => setEditing(null)}>Cancel</Button></div>
-                </div>
               ) : null}
             </div>
             <div className="row-flex">
@@ -83,9 +94,15 @@ export function Messaging() {
               {d.canManage && editing !== c.channel ? (
                 c.channel === "website" || c.configured
                   ? <Button size="sm" variant={c.enabled ? "ghost" : "primary"} loading={busy === c.channel} onClick={() => save(c.channel, !c.enabled)}>{c.enabled ? "Switch off" : "Switch on"}</Button>
-                  : (c.channel === "phone" ? d.voiceReady : d.metaReady) ? <Button size="sm" variant="primary" onClick={() => { setEditing(c.channel); setForm({ externalId: c.externalId, token: "", password: "", displayName: c.displayName }); }}>Connect</Button> : <span className="meta">Not available yet</span>
+                  : c.channel === "phone"
+                    ? (d.voiceReady ? <Button size="sm" variant="primary" onClick={() => { setEditing(c.channel); setForm({ externalId: c.externalId, displayName: c.displayName }); }}>Connect</Button> : <span className="meta">Not available yet</span>)
+                    : d.metaReady ? <a className={`btn btn-primary btn-sm login-with login-${c.channel}`} href={LOGIN[c.channel].href}>{LOGIN[c.channel].label}</a> : <span className="meta">Not available yet</span>
               ) : null}
-              {d.canManage && c.channel !== "website" && c.configured && editing !== c.channel ? <Button size="sm" variant="ghost" onClick={() => { setEditing(c.channel); setForm({ externalId: c.externalId, token: "", password: "", displayName: c.displayName }); }}>Change</Button> : null}
+              {d.canManage && c.configured && editing !== c.channel ? (
+                c.channel === "phone"
+                  ? <Button size="sm" variant="ghost" onClick={() => { setEditing(c.channel); setForm({ externalId: c.externalId, displayName: c.displayName }); }}>Change</Button>
+                  : c.channel !== "website" && d.metaReady ? <a className="btn btn-ghost btn-sm" href={LOGIN[c.channel].href}>Log in again</a> : null
+              ) : null}
             </div>
           </div>
         ))}

@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import Link from "../link";
 import { useEffect, useMemo, useState } from "react";
 import { approvePriceRequest, createPriceRequest, evidenceExpired, HOLDING_SELLING_DEFAULT, recommendedAsking, rejectPriceRequest, retryFailedChannels, submitPriceRequest, withdrawPriceRequest } from "@/lib/actions";
 import type { PriceRequest, PriceRequestStatus, Vehicle } from "@/lib/domain";

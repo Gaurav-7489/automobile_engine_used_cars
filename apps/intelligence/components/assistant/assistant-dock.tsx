@@ -1,7 +1,7 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import Link from "next/link";
+import Link from "../link";
 import { useEffect, useState } from "react";
 import { Icon } from "../icons";
 import { useScopedHref } from "../workspace";

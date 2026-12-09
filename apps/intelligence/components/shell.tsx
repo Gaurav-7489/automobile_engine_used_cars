@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import Link from "./link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Icon } from "./icons";
@@ -22,6 +22,7 @@ import { GlassIndicator } from "./liquid-glass/glass";
 import { ALL_BRANCHES } from "@/lib/fixtures/branches";
 import { sumAlertCounts } from "@/lib/selectors";
 import { clearRemoteCache, warm } from "@/lib/remote-cache";
+import { turning } from "../lib/page-transition";
 import { BrandMark } from "./brand";
 
 /** Pointer, focus or touch on a destination starts loading its data, so it is usually ready before the click lands. */
@@ -166,7 +167,7 @@ export function Shell({ children, platformAdmin = false }: { children: ReactNode
                 {parentLabel && key !== "overview" ? <span className="window-crumb">{parentLabel}</span> : null}
               </div>
               <SectionTabs section={key} pathname={pathname} />
-              <div key={pathname} className="window-body route-enter">{gate ? <FeatureOff label={gate.label} reason={state.entitlements!.features[gate.feature!].reason} /> : children}</div>
+              <div key={pathname} className={`window-body${turning() ? "" : " route-enter"}`}>{gate ? <FeatureOff label={gate.label} reason={state.entitlements!.features[gate.feature!].reason} /> : children}</div>
             </section>
           )}
         </main>

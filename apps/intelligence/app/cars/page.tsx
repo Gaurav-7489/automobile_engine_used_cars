@@ -1,6 +1,6 @@
 import { CarFilter } from "@/components/listing/car-filter";
 import type { Metadata } from "next";
-import Link from "next/link";
+import Link from "../../components/link";
 import { Brand } from "@/components/brand";
 import { ThemeToggle } from "@/components/theme";
 import { CarPhoto } from "@/components/listing/car-photo";

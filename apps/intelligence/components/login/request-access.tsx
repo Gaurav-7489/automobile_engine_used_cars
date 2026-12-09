@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import Link from "../link";
 import { useState } from "react";
 import type { AccessRequestStatus } from "@/lib/server/access-requests";
 import { Brand } from "../brand";

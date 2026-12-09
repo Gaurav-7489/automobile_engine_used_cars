@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import Link from "../link";
 import type { StatePrices } from "@/lib/server/state-prices";
 import { formatMoney, formatPercent } from "@/lib/format";
 import { useRemote } from "../use-remote";

@@ -10,7 +10,7 @@ const KEY = THEME_KEY;
 
 
 function read(): ThemeChoice {
-  try { const t = localStorage.getItem(KEY); return t === "light" || t === "dark" ? t : "system"; } catch { return "system"; }
+  try { const t = localStorage.getItem(KEY); return t === "dark" || t === "system" ? t : "light"; } catch { return "light"; }
 }
 
 /** The theme actually showing: the chosen one, or the system's when the choice is "system". */
@@ -44,14 +44,14 @@ export function changeTheme(choice: ThemeChoice, origin?: Origin): void {
 export function applyTheme(choice: ThemeChoice): void {
   const root = document.documentElement;
   if (choice === "system") root.removeAttribute("data-theme"); else root.setAttribute("data-theme", choice);
-  try { if (choice === "system") localStorage.removeItem(KEY); else localStorage.setItem(KEY, choice); } catch { /* storage can be blocked; the choice then lasts for this visit only */ }
+  try { localStorage.setItem(KEY, choice); } catch { /* storage can be blocked; the choice then lasts for this visit only */ }
 }
 
-/** System, light or dark. The choice is per browser and is the only thing stored. */
+/** Light (the default), dark, or the system's. The choice is per browser and is the only thing stored. */
 export function ThemeSwitch({ label = "Theme" }: { label?: string }) {
-  const [choice, setChoice] = useState<ThemeChoice>("system");
+  const [choice, setChoice] = useState<ThemeChoice>("light");
   useEffect(() => { setChoice(read()); }, []);
-  return <LiquidSegmented label={label} value={choice} onChange={(c) => { setChoice(c); changeTheme(c); }} options={[{ value: "system", label: "System" }, { value: "light", label: "Light" }, { value: "dark", label: "Dark" }]} />;
+  return <LiquidSegmented label={label} value={choice} onChange={(c) => { setChoice(c); changeTheme(c); }} options={[{ value: "light", label: "Light" }, { value: "dark", label: "Dark" }, { value: "system", label: "System" }]} />;
 }
 
 export type MotionChoice = "full" | "reduced";
@@ -91,7 +91,7 @@ export function GlassSwitch() {
 
 /** The same choice as menu items, for use inside a role="menu" (which may only contain menu items). */
 export function ThemeMenuItems({ onChoose }: { onChoose?: () => void }) {
-  const [choice, setChoice] = useState<ThemeChoice>("system");
+  const [choice, setChoice] = useState<ThemeChoice>("light");
   const [motion, setMotion] = useState<MotionChoice>("full");
   useEffect(() => { setChoice(read()); setMotion(readMotion()); }, []);
   return (

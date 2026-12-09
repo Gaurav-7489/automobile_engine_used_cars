@@ -1,7 +1,7 @@
 "use client";
 import { clearRemoteCache } from "@/lib/remote-cache";
 
-import Link from "next/link";
+import Link from "../link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useState, useEffect, useRef } from "react";
 import { Brand } from "../brand";

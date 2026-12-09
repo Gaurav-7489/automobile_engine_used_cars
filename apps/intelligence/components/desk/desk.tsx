@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import Link from "../link";
 import { useMemo, useState } from "react";
 import { formatMoney } from "@/lib/format";
 import { visibleNav } from "@/lib/permissions";

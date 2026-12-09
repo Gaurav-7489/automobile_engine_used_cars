@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "../../../components/link";
 import { notFound } from "next/navigation";
 import { Brand } from "@/components/brand";
 import { SUPPORT_EMAIL, supportMailto } from "@/lib/support";

@@ -2,7 +2,7 @@
 
 import { Messaging } from "./messaging";
 import { notFound, useRouter } from "next/navigation";
-import Link from "next/link";
+import Link from "../link";
 import { useEffect, useState } from "react";
 import { changeRole, connectIntegration, disconnectIntegration, inviteMember, removeMember, revokeSessions, saveBranch, saveBusiness, scopeText, setMarketplaceListing, setNotification, setPolicy, testConnection } from "@/lib/actions";
 import type { AuditEvent, Integration, IntegrationState, Role } from "@/lib/domain";
@@ -476,7 +476,7 @@ function Audit() {
       <div className="spread"><h2 className="h2" id="au-h">Audit</h2><Button onClick={() => { downloadCsv("audit.csv", [["time (UTC, ISO 8601)", "time (IST)", "actor", "action", "target", "detail"], ...rows.map((a) => [a.at, formatDateTime(a.at), a.actor, a.action, a.target, a.detail])], ["# Secrets and contact values are masked in exports. Retention follows policy."]); toast("Audit export ready: secrets masked."); }}>Export</Button></div>
       <p className="muted">Append-only and filterable. Exports mask secrets and respect retention.</p>
       <TextField label="Filter" value={filter} onChange={(e) => setFilter(e.target.value)} placeholder="Actor, action or record" />
-      <div className="table-wrap fit" tabIndex={0} role="region" aria-label="Audit events (scrollable)"><table className="data-table dense"><thead><tr><th>Time</th><th>Actor</th><th>Action</th><th>Target</th><th>Detail</th></tr></thead><tbody>{rows.map((a) => <tr key={a.id}><td style={{ whiteSpace: "nowrap" }}>{formatDateTime(a.at)}</td><td>{a.actor}</td><td>{a.action}</td><td>{a.target}</td><td className="muted" style={{ maxWidth: 320 }}>{a.detail}</td></tr>)}</tbody></table></div>
+      <div className="table-wrap fit logbook-sheet" tabIndex={0} role="region" aria-label="Audit events (scrollable)"><table className="data-table dense"><thead><tr><th>Time</th><th>Actor</th><th>Action</th><th>Target</th><th>Detail</th></tr></thead><tbody>{rows.map((a) => <tr key={a.id}><td style={{ whiteSpace: "nowrap" }}>{formatDateTime(a.at)}</td><td>{a.actor}</td><td>{a.action}</td><td>{a.target}</td><td className="muted" style={{ maxWidth: 320 }}>{a.detail}</td></tr>)}</tbody></table></div>
       {remote.status === "loading" ? <ListSkeleton rows={5} title="Loading audit events" /> : null}
       {remote.status === "error" && !remote.data ? <ErrorPanel title="The audit trail could not load" onRetry={remote.reload} /> : null}
       {remote.data && rows.length === 0 ? <p className="muted">No audit events match.</p> : null}

@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import Link from "../link";
 import type { ReactNode } from "react";
 import { EmptyState, PageHead } from "../ui";
 import { useScopedHref, useWorkspace } from "../workspace";

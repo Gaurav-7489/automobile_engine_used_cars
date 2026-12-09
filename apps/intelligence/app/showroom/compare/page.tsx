@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "../../../components/link";
 import type { Metadata } from "next";
 import { km, money, sampleLocation, sampleVehicle } from "@/lib/showroom";
 import type { Vehicle } from "@vandlabs/contracts";

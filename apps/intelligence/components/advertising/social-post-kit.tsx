@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import Link from "../link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { Campaign, Vehicle } from "@/lib/domain";
 import { buildCaption, captionLength, captionProblems, listingLink, normalisePhone, ordinalOwner, PLATFORMS, POST_FORMATS, postFacts, postPrice, shareLinks, type Platform, type PostFormatId } from "@/lib/social-post";

@@ -2,7 +2,7 @@
 
 import { LazyMount } from "../lazy-mount";
 import { StatePricesCard } from "../state-prices/state-prices-card";
-import Link from "next/link";
+import Link from "../link";
 import { useMemo, useState } from "react";
 import { difference } from "@/lib/evidence";
 import { grossAtAsking, landedCost, needsPriceReview, stockAgeDays } from "@/lib/finance";

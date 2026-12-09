@@ -30,9 +30,13 @@ export function DesignEffects() {
     document.addEventListener("pointermove", move, { passive: true });
     document.documentElement.addEventListener("pointerleave", leave);
 
+    // Labels are only needed where tables become cards (phones). Waiting a moment also lets React finish hydrating first,
+    // so the server-rendered cells are not changed underneath it.
+    const phone = window.matchMedia("(max-width: 720px)");
     let queued = 0;
     const label = () => {
       queued = 0;
+      if (!phone.matches) return;
       for (const table of document.querySelectorAll<HTMLTableElement>("table.data-table")) {
         const heads = [...table.querySelectorAll("thead th")].map((th) => (th.textContent ?? "").replace(/\s+/g, " ").trim());
         if (!heads.length) continue;
@@ -48,11 +52,14 @@ export function DesignEffects() {
     };
     const observer = new MutationObserver(() => { if (!queued) queued = window.requestAnimationFrame(label); });
     observer.observe(document.body, { childList: true, subtree: true });
-    label();
+    const first = window.setTimeout(label, 600);
+    phone.addEventListener("change", label);
     return () => {
       document.removeEventListener("pointermove", move);
       document.documentElement.removeEventListener("pointerleave", leave);
       observer.disconnect();
+      window.clearTimeout(first);
+      phone.removeEventListener("change", label);
       if (queued) window.cancelAnimationFrame(queued);
     };
   }, []);

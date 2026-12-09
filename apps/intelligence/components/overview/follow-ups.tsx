@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import Link from "../link";
 import { toggleTask } from "@/lib/actions";
 import type { Lead } from "@/lib/domain";
 import { formatTime } from "@/lib/format";

@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import Link from "../link";
 import { notFound } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import { LISTINGS } from "@/lib/fixtures/market";

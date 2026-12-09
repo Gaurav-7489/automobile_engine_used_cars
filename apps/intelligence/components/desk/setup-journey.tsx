@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import Link from "../link";
 import { useCallback, useEffect, useState } from "react";
 import type { ChannelState } from "@/lib/server/channels";
 import type { KnowledgeStatus } from "@/lib/server/knowledge";

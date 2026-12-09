@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import Link from "../link";
 import { useEffect, useMemo, useState } from "react";
 import { CITIES } from "@/lib/fixtures/market";
 import { formatKm, formatMoney, formatShortDateTime, formatDateTime, MISSING, lakh } from "@/lib/format";

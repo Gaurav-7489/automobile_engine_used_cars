@@ -32,13 +32,15 @@ export function providerConfigured(provider: ConnectProvider): boolean {
 }
 
 const META_SCOPES = "ads_management,ads_read,pages_show_list,pages_read_engagement,business_management,instagram_basic";
+/** Instagram direct messages need two more permissions, asked for only once the Meta app has been approved for them. */
+const metaScopes = () => (env("META_INSTAGRAM_MESSAGING") === "on" ? `${META_SCOPES},instagram_manage_messages,pages_messaging` : META_SCOPES);
 const WHATSAPP_SCOPES = "whatsapp_business_management,whatsapp_business_messaging,business_management";
 /** Google Ads, plus read-only YouTube so the dealership's channel can be shown and used for YouTube ads in the same account. */
 const GOOGLE_SCOPES = "https://www.googleapis.com/auth/adwords https://www.googleapis.com/auth/youtube.readonly";
 
 export function adAuthUrl(provider: ConnectProvider, redirectUri: string, state: string): string {
   if (provider === "google") return googleAuthUrl({ redirectUri, state, scope: GOOGLE_SCOPES, offline: true });
-  const p = new URLSearchParams({ client_id: env("META_APP_ID"), redirect_uri: redirectUri, state, response_type: "code", scope: provider === "whatsapp" ? WHATSAPP_SCOPES : META_SCOPES });
+  const p = new URLSearchParams({ client_id: env("META_APP_ID"), redirect_uri: redirectUri, state, response_type: "code", scope: provider === "whatsapp" ? WHATSAPP_SCOPES : metaScopes() });
   // With a WhatsApp Embedded Signup configuration, Meta walks the owner through creating or choosing a WhatsApp Business number.
   if (provider === "whatsapp" && env("META_WHATSAPP_CONFIG_ID")) { p.set("config_id", env("META_WHATSAPP_CONFIG_ID")); p.set("override_default_response_type", "true"); }
   return `https://www.facebook.com/${process.env.META_API_VERSION?.trim() || "v24.0"}/dialog/oauth?${p.toString()}`;
@@ -50,7 +52,9 @@ export type YouTubeChannel = { id: string; title: string };
 export type AdDetails = { accounts: AdAccountChoice[]; pages?: MetaPage[]; pageId?: string; instagramId?: string | null; instagramUsername?: string | null; youtube?: YouTubeChannel | null };
 export type AdConnection = { provider: AdProvider; accountId: string; accountName: string; details: AdDetails; connectedAt: string; expiresAt: string | null };
 
-type Fetched = { ok: true; access: string; refresh: string | null; expiresAt: string | null; accounts: AdAccountChoice[]; details: Partial<AdDetails> } | { ok: false; message: string };
+/** The Page's own token for its Instagram inbox: kept out of details, which are stored unencrypted. */
+export type InstagramInbox = { id: string; token: string };
+type Fetched = { ok: true; access: string; refresh: string | null; expiresAt: string | null; accounts: AdAccountChoice[]; details: Partial<AdDetails>; inbox?: InstagramInbox } | { ok: false; message: string };
 
 const getJson = async (url: string, headers: Record<string, string> = {}): Promise<{ status: number; body: Record<string, unknown> }> => {
   const response = await fetch(url, { headers, cache: "no-store", signal: AbortSignal.timeout(12_000) });
@@ -96,7 +100,7 @@ async function fetchMeta(code: string, redirectUri: string): Promise<Fetched> {
   const ads = await getJson(`${metaBase()}/me/adaccounts?fields=account_id,name&limit=50`, auth);
   const accounts = (Array.isArray(ads.body.data) ? (ads.body.data as Record<string, unknown>[]) : []).filter((a) => typeof a.id === "string").map((a) => ({ id: String(a.id), name: String(a.name || a.id) }));
   if (!accounts.length) return { ok: false, message: "That Facebook login has no ad account. Create one in Meta Business Suite, then connect again." };
-  const pagesBody = await getJson(`${metaBase()}/me/accounts?fields=id,name,instagram_business_account{id,username}&limit=50`, auth);
+  const pagesBody = await getJson(`${metaBase()}/me/accounts?fields=id,name,access_token,instagram_business_account{id,username}&limit=50`, auth);
   const pages: MetaPage[] = (Array.isArray(pagesBody.body.data) ? (pagesBody.body.data as Record<string, unknown>[]) : []).filter((p) => typeof p.id === "string")
     .map((p) => {
       const ig = p.instagram_business_account as { id?: unknown; username?: unknown } | undefined;
@@ -104,14 +108,16 @@ async function fetchMeta(code: string, redirectUri: string): Promise<Fetched> {
     });
   if (!pages.length) return { ok: false, message: "Ads need a Facebook Page for your dealership. Create a Page, then connect again." };
   const page = pages.find((p) => p.instagramId) ?? pages[0];
-  return { ok: true, access, refresh: null, expiresAt: new Date(Date.now() + seconds * 1000).toISOString(), accounts, details: { pages, pageId: page.id, instagramId: page.instagramId, instagramUsername: page.instagramUsername ?? null } };
+  const pageToken = (pagesBody.body.data as Record<string, unknown>[]).find((p) => p.id === page.id)?.access_token;
+  const inbox = page.instagramId && typeof pageToken === "string" ? { id: page.instagramId, token: pageToken } : undefined;
+  return { ok: true, access, refresh: null, expiresAt: new Date(Date.now() + seconds * 1000).toISOString(), accounts, details: { pages, pageId: page.id, instagramId: page.instagramId, instagramUsername: page.instagramUsername ?? null }, inbox };
 }
 
 const ADMIN_ROLES = new Set(["owner", "manager"]);
 export const canManageAds = (principal: Principal): boolean => ADMIN_ROLES.has(principal.role);
 
 /** Finishes a connection: exchanges the code, confirms an ad account exists, stores the encrypted tokens and marks advertising connected. */
-export async function completeConnection(principal: Principal, provider: AdProvider, code: string, redirectUri: string): Promise<{ ok: true; accountName: string } | { ok: false; message: string }> {
+export async function completeConnection(principal: Principal, provider: AdProvider, code: string, redirectUri: string): Promise<{ ok: true; accountName: string; inbox?: InstagramInbox } | { ok: false; message: string }> {
   if (!canManageAds(principal)) return { ok: false, message: "Only an owner or manager can connect an advertising account." };
   if (!providerConfigured(provider)) return { ok: false, message: "This connection is not set up for this workspace yet." };
   const fetched = provider === "google" ? await fetchGoogle(code, redirectUri) : await fetchMeta(code, redirectUri);
@@ -130,7 +136,7 @@ export async function completeConnection(principal: Principal, provider: AdProvi
       [principal.tenantId, provider, account.id, account.name, details, accessCipher, refreshCipher, fetched.expiresAt, principal.userId]);
     await syncAdsIntegration(c, principal, `${provider} connected`, account.name);
   });
-  return { ok: true, accountName: account.name };
+  return { ok: true, accountName: account.name, inbox: fetched.inbox };
 }
 
 const toConnection = (r: Record<string, unknown>): AdConnection => ({

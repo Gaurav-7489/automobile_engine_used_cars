@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import Link from "../link";
 import { Fragment, useState } from "react";
 import { formatDateTime } from "@/lib/format";
 import type { Customer } from "@/lib/vehicle-profile";

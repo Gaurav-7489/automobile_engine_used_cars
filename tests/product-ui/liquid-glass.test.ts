@@ -62,12 +62,10 @@ test("no demonstration route ships, and the AGPL glass-gl package is not a depen
   assert.ok(!("glass-gl" in { ...pkg.dependencies, ...pkg.devDependencies }));
 });
 
-test("the admin sidebar's dark palette applies only in dark theme, so its labels stay readable on light surfaces", async () => {
+test("the admin console uses the app's shared palette, so light and dark both stay readable and on brand", async () => {
   const css = await readFile(join(app, "components/admin/admin-dashboard.css"), "utf8");
-  const rules = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)];
-  for (const token of ["#fff6ef", "#fff8f0", "#ffd0a0"]) {
-    const hits = rules.filter(([, sel, body]) => body.includes(token) && !sel.trim().startsWith("/*"));
-    assert.ok(hits.length > 0, `${token} is still used`);
-    for (const [, sel] of hits) assert.match(sel, /:root\[data-theme="dark"\]/, `${token} is set outside dark theme in: ${sel.trim()}`);
+  for (const token of ["--canvas", "--surface", "--text", "--accent", "--muted", "--border"]) {
+    assert.doesNotMatch(css, new RegExp(`(^|[;{\\s])${token}\\s*:`), `${token} is redefined in the admin console`);
   }
+  assert.doesNotMatch(css, /Georgia/);
 });

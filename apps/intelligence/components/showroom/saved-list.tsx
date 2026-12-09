@@ -1,5 +1,5 @@
 "use client";
-import Link from "next/link";
+import Link from "../link";
 import { useState } from "react";
 import { MAX_COMPARE, useSaved } from "./saved";
 

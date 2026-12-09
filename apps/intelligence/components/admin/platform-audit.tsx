@@ -19,7 +19,7 @@ export function PlatformAudit({ dealerships }: { dealerships: { tenantId: string
   return (
     <section className="card stack" aria-labelledby="pa-h">
       <h2 className="h2" id="pa-h">Platform audit</h2>
-      <p className="muted">Append-only record of privileged actions: dealership creation, access changes, suspensions and entitlement changes.</p>
+      <p className="muted">The head-office logbook: every new showroom, access change, suspension and plan change, written down and never erased.</p>
       <div className="form-grid">
         <TextField label="Search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Dealership, person or action" />
         <SelectField label="Dealership" value={tenant} onChange={(e) => { setTenant(e.target.value); setPage(1); }} options={dealerships.map((d) => ({ value: d.tenantId, label: d.organization }))} placeholder="All dealerships" />
@@ -28,7 +28,7 @@ export function PlatformAudit({ dealerships }: { dealerships: { tenantId: string
       {remote.status === "error" && !remote.data ? <ErrorPanel title="The audit trail could not load" onRetry={remote.reload} /> : null}
       {remote.data && !remote.data.rows.length ? <EmptyState title="No audit events match">Nothing has been recorded for this search yet.</EmptyState> : null}
       {remote.data?.rows.length ? (
-        <div className="table-wrap" aria-busy={remote.status === "refreshing" && !remote.background}>
+        <div className="table-wrap logbook-sheet" aria-busy={remote.status === "refreshing" && !remote.background}>
           <table className="data-table dense"><caption className="sr-only">Platform audit events</caption>
             <thead><tr><th>Time</th><th>Dealership</th><th>Actor</th><th>Action</th><th>Subject</th><th>Detail</th></tr></thead>
             <tbody>{remote.data.rows.map((r) => <tr key={r.id}><td style={{ whiteSpace: "nowrap" }}>{formatDateTime(r.at)}</td><td>{r.organization}</td><td>{r.actorName || r.actor}</td><td>{r.action}</td><td>{r.subject}</td><td className="meta" style={{ maxWidth: 280, overflowWrap: "anywhere" }}>{r.detail}</td></tr>)}</tbody>

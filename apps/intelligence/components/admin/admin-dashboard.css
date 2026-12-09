@@ -1,56 +1,13 @@
-/* Shared admin palette and layout. Workspace pages keep their own theme. */
+/* Head office: the same bright VandLabs palette as the dealer app, laid out for someone who is not technical. Plain words,
+   big friendly figures, one sentence that says whether everything is fine, and the technical rooms grouped out of the way. */
 .adm.adm-redesign {
-  --canvas: #f8eee8;
-  --surface: #fff8f3;
-  --raised: #f3e4d9;
-  --text: #211811;
-  --muted: #67584f;
-  --border: #e7d8ce;
-  --field-border: #a28a78;
-  --accent: #8c4516;
-  --accent-strong: #6b3211;
-  --accent-ink: #fff9f2;
-  --accent-subtle: #f6e2d2;
-  --warning: #79500f;
-  --danger: #a12e24;
-  --info: #5d4992;
-  --placeholder: #736258;
-  --stripe: #f6eae2;
-  --pin-stripe: #f8eee8;
-  --skeleton-hi: #ebdacf;
-  --admin-shadow: 0 4px 12px rgb(87 47 26 / 10%);
-  grid-template-columns: 172px minmax(0, 1fr);
+  --admin-shadow: var(--sh-1);
+  grid-template-columns: 196px minmax(0, 1fr);
   color: var(--text);
-  color-scheme: light;
-  background: radial-gradient(ellipse at 40% 0%, #fff8f1, transparent 54%), var(--canvas);
+  background: var(--canvas-art);
 }
 
-:root[data-theme="dark"] .adm.adm-redesign {
-  --canvas: #211813;
-  --surface: #30231c;
-  --raised: #392a21;
-  --text: #fff3e9;
-  --muted: #d1b9a9;
-  --border: #503c2f;
-  --field-border: #a08878;
-  --accent: #f4b780;
-  --accent-strong: #ffd3ac;
-  --accent-ink: #26170c;
-  --accent-subtle: #50311d;
-  --warning: #ffd080;
-  --danger: #ff9a8c;
-  --info: #cbb9ff;
-  --placeholder: #c0a899;
-  --stripe: #2c211a;
-  --pin-stripe: #262019;
-  --skeleton-hi: #493426;
-  --admin-shadow: 0 4px 12px rgb(0 0 0 / 24%);
-  color-scheme: dark;
-  background: var(--canvas);
-}
-
-/* The sidebar takes the admin theme's ink. Its deep-brown rail palette is for dark only: in light, the sidebar is glass over the
-   copper studio, so the warm ink tokens above apply and the labels stay dark. */
+/* The sidebar: a calm white rail with the mark on top. */
 .adm-redesign .adm-side {
   height: 100dvh;
   min-width: 0;
@@ -58,16 +15,8 @@
   gap: 18px;
   padding: 20px 12px 14px;
   color: var(--text);
-}
-
-:root[data-theme="dark"] .adm-redesign .adm-side {
-  --text: #fff6ef;
-  --muted: #daccc0;
-  --surface: #241b15;
-  --raised: #38281d;
-  --border: #4b3a2d;
-  --accent: #f1b57a;
-  background: radial-gradient(ellipse at top left, #2c241c, #17120f 60%);
+  background: color-mix(in srgb, var(--surface) 86%, transparent);
+  border-right: 1px solid var(--border);
 }
 
 .adm-redesign .adm-brand {
@@ -87,37 +36,32 @@
 .adm-redesign .adm-nav { gap: 3px; }
 
 .adm-redesign .adm-nav button {
-  flex-direction: column;
-  justify-content: center;
-  gap: 3px;
-  min-height: 57px;
-  padding: 5px 4px;
+  flex-direction: row;
+  justify-content: flex-start;
+  gap: 12px;
+  min-height: 44px;
+  padding: 0 12px;
   border: 1px solid transparent;
-  border-radius: 16px;
-  font-size: 11px;
+  border-radius: 14px;
+  font-size: 14px;
+  font-weight: 550;
   line-height: 1.2;
-  text-align: center;
+  text-align: left;
+  color: var(--muted);
+  transition: color 160ms ease, background-color 160ms ease, transform 200ms var(--ease-out);
 }
+.adm-redesign .adm-nav button:hover { color: var(--text); transform: translateX(2px); }
+.adm-redesign .adm-nav button.tech { font-size: 13px; min-height: 38px; }
+.adm-nav-group { margin: 14px 12px 4px; color: var(--placeholder); font-size: 10.5px; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase; }
 
 .adm-redesign .adm-nav button span { flex: none; }
 
 .adm-redesign .adm-nav button.on {
-  border-color: color-mix(in srgb, var(--accent) 35%, transparent);
   color: var(--accent-strong);
   background: var(--accent-subtle);
-  box-shadow: 0 2px 10px color-mix(in srgb, var(--accent) 18%, transparent);
 }
 
 .adm-redesign .adm-nav button.on svg { color: var(--accent); }
-
-:root[data-theme="dark"] .adm-redesign .adm-nav button.on {
-  border-color: #a76a37;
-  color: #fff8f0;
-  background: linear-gradient(145deg, #8b512a, #493021 78%);
-  box-shadow: 0 2px 10px rgb(203 118 52 / 24%);
-}
-
-:root[data-theme="dark"] .adm-redesign .adm-nav button.on svg { color: #ffd0a0; }
 
 .adm-account {
   margin-block-start: auto;
@@ -143,8 +87,8 @@
   width: 34px;
   height: 34px;
   border-radius: 50%;
-  background: #81471d;
-  color: #fff5eb;
+  background: var(--brand-grad);
+  color: #fff;
   font-weight: 700;
 }
 
@@ -177,28 +121,28 @@
 .adm-notifications:hover, .adm-round:hover { background: var(--raised); }
 
 .adm-redesign .adm-head { position: relative; isolation: isolate; align-items: flex-start; }
-.adm-dashboard-hero { min-height: 193px; padding: 18px 0 24px; }
-.adm-dashboard-hero::before {
-  content: "";
-  position: absolute;
-  z-index: -1;
-  inset: -12px calc(-1 * clamp(18px, 3vw, 44px)) -40px 35%;
-  background: url("/admin-dashboard-hero.webp") right center / cover no-repeat;
-  mask-image: linear-gradient(to right, transparent, #000 37%), linear-gradient(to bottom, transparent, #000 20%, #000 68%, transparent);
-  mask-composite: intersect;
-  pointer-events: none;
-}
-:root[data-theme="dark"] .adm-dashboard-hero::before { opacity: .42; }
+/* Today: a sunrise-colour welcome card with one plain sentence about how things are. */
+.adm-dashboard-hero { padding: clamp(22px, 3vw, 36px); border-radius: 28px; color: #fff; background: var(--hero-grad); background-size: 160% 160%; box-shadow: var(--sh-brand); overflow: hidden; animation: window-in 520ms var(--ease-out) both, hero-drift 18s ease-in-out infinite alternate; }
+.adm-dashboard-hero::before { content: ""; position: absolute; z-index: -1; inset: 0; pointer-events: none; background: radial-gradient(120px circle at 84% 24%, rgba(255, 255, 255, 0.3), transparent 70%), radial-gradient(70px circle at 70% 82%, rgba(255, 214, 102, 0.45), transparent 70%); animation: float 10s ease-in-out infinite alternate; }
+.adm-dashboard-hero .adm-eyebrow, .adm-dashboard-hero .adm-title, .adm-dashboard-hero .adm-title em { color: #fff; }
+.adm-dashboard-hero .adm-add { background: #fff; color: #4b2bd6; border-color: transparent; box-shadow: 0 12px 28px -10px rgba(40, 10, 120, 0.55); }
+.adm-mood { display: inline-flex; align-items: center; gap: 10px; margin-top: 6px; padding: 8px 14px; border-radius: 999px; background: rgba(255, 255, 255, 0.18); border: 1px solid rgba(255, 255, 255, 0.35); font-size: 15px; font-weight: 550; }
+.adm-mood-dot { width: 10px; height: 10px; border-radius: 50%; flex: none; background: #fff; }
+.adm-mood-dot.good { background: #5bffb0; animation: live 1.8s ease-out infinite; }
+.adm-mood-dot.warn { background: #ffd166; }
+.adm-mood-dot.bad { background: #ff8a8a; }
+.adm-mood-dot.wait { background: rgba(255, 255, 255, 0.7); animation: pulse-dim 1.2s ease-in-out infinite alternate; }
+@keyframes pulse-dim { to { opacity: 0.3; } }
 .adm-redesign .adm-title {
-  font: 600 clamp(32px, 4vw, 58px)/.98 Georgia, "Times New Roman", serif;
-  margin: 12px 0 8px;
+  font: 700 clamp(30px, 3.6vw, 50px)/1.02 var(--display);
+  letter-spacing: -0.045em;
+  margin: 8px 0 8px;
   overflow-wrap: anywhere;
 }
-.adm-title em { color: var(--accent); }
+.adm-title em { font-style: normal; color: var(--accent); }
 .adm-heading { max-width: min(100%, 540px); }
-.adm-eyebrow { color: var(--muted); font-size: 10px; font-weight: 800; letter-spacing: .19em; text-transform: uppercase; }
-.adm-redesign .adm-add { border-radius: 28px; box-shadow: var(--admin-shadow); }
-:root:not([data-theme="dark"]) .adm-redesign .adm-add { background: linear-gradient(145deg, #a95e26, #573019); border-color: #925022; }
+.adm-eyebrow { color: var(--muted); font-size: 11px; font-weight: 700; letter-spacing: .16em; text-transform: uppercase; }
+.adm-redesign .adm-add { border-radius: 999px; }
 
 .adm-dashboard-kpis, .adm-dashboard-secondary { display: grid; gap: 14px; }
 .adm-dashboard-kpis { grid-template-columns: repeat(4, minmax(0, 1fr)); }
@@ -206,18 +150,27 @@
 .adm-redesign .card, .adm-redesign .adm-card, .adm-metric {
   min-width: 0;
   border: 1px solid var(--border);
-  border-radius: 17px;
+  border-radius: 22px;
   background: var(--surface);
   box-shadow: var(--admin-shadow);
 }
+/* Figures: each in its own colour, with a tinted top and an icon bubble, lifting when you reach for it. */
 .adm-metric {
+  position: relative;
+  overflow: hidden;
   display: grid;
-  gap: 12px;
-  padding: 16px;
+  gap: 14px;
+  padding: 18px;
   text-align: left;
   color: var(--text);
+  background-image: linear-gradient(165deg, color-mix(in srgb, var(--tone, var(--accent)) 12%, transparent), transparent 55%);
+  transition: transform 240ms var(--ease-out), box-shadow 240ms var(--ease-out), border-color 200ms ease;
+  animation: rise 520ms var(--ease-out) both;
 }
-.adm-metric:hover { border-color: var(--field-border); }
+.adm-metric:nth-child(2) { animation-delay: 60ms; } .adm-metric:nth-child(3) { animation-delay: 120ms; } .adm-metric:nth-child(4) { animation-delay: 180ms; }
+.adm-metric::before { content: ""; position: absolute; left: 18px; top: 0; width: 44px; height: 4px; border-radius: 0 0 6px 6px; background: var(--tone, var(--accent)); }
+.adm-metric:hover { transform: translateY(-4px); box-shadow: var(--sh-2); border-color: color-mix(in srgb, var(--tone, var(--accent)) 40%, var(--border)); }
+.adm-metric .adm-metric-heading svg { width: 36px; height: 36px; padding: 8px; border-radius: 12px; color: #fff !important; background: var(--tone, var(--accent)); box-shadow: 0 8px 16px -8px var(--tone, var(--accent)); }
 .adm-metric-heading, .adm-access-card h2, .adm-health-card h2, .adm-revenue h2, .adm-dealership-list h2 {
   display: flex;
   align-items: center;
@@ -227,7 +180,7 @@
 }
 .adm-metric-heading svg, .adm-dashboard-secondary h2 svg, .adm-dealership-list h2 svg { flex: none; color: var(--accent); }
 .adm-metric-body, .adm-request-summary, .adm-health-body { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
-.adm-metric-body strong, .adm-revenue > strong { font: 600 36px/1 Georgia, serif; }
+.adm-metric-body strong, .adm-revenue > strong { font: 700 38px/1 var(--display); letter-spacing: -0.04em; font-variant-numeric: tabular-nums; }
 .adm-metric-body > span, .adm-health-body > span {
   padding: 2px 8px;
   border-radius: 14px;
@@ -241,7 +194,7 @@
 .adm-health-body .adm-ring span { display: none; }
 .adm-health-body .adm-ring .track { stroke: var(--border); }
 .adm-health-body .adm-ring:not(.muted) .value { stroke: var(--accent); }
-.adm-health-body .adm-ring strong { color: var(--text); font: 700 21px/1 Georgia, serif; }
+.adm-health-body .adm-ring strong { color: var(--text); font: 700 21px/1 var(--display); }
 .adm-revenue > strong { display: block; margin-block: 7px 3px; }
 .adm-access-card > .btn { margin-block-start: 10px; }
 .adm-dealership-list ul { margin: 0; padding: 0; list-style: none; }
@@ -253,8 +206,10 @@
   padding: 9px 0;
   border-top: 1px solid var(--border);
 }
-.adm-dealer-mark { display: grid; place-items: center; width: 64px; height: 48px; border-radius: 10px; background: var(--accent-subtle); color: var(--accent); }
-.adm-dealership-list li strong { font: 700 18px/1.2 Georgia, serif; overflow-wrap: anywhere; }
+.adm-dealer-mark { display: grid; place-items: center; width: 52px; height: 52px; border-radius: 16px; background: var(--brand-grad); color: #fff; box-shadow: var(--sh-brand); }
+.adm-dealership-list li strong { font: 650 17px/1.25 var(--display); letter-spacing: -0.02em; overflow-wrap: anywhere; }
+.adm-dealership-list li { transition: background-color 160ms ease; border-radius: 12px; }
+.adm-dealership-list li:hover { background: var(--raised); }
 .adm-dealer-counts { display: flex; flex-wrap: wrap; gap: 4px 12px; margin-block-start: 5px; color: var(--muted); font-size: 12px; }
 .adm-dealer-counts span, .adm-dealership-list .link-btn { display: inline-flex; align-items: center; gap: 5px; }
 .adm-redesign .adm-card { animation: none; }
@@ -273,8 +228,8 @@
 @media (max-width: 600px) {
   .adm-top { justify-content: flex-start; }
   .adm-search { flex: 1 1 100%; }
-  .adm-dashboard-hero { min-height: 162px; }
-  .adm-dashboard-hero::before { opacity: .23; inset-inline-start: 0; }
+  .adm-dashboard-hero { border-radius: 22px; }
+  .adm-mood { font-size: 13.5px; border-radius: 16px; }
   .adm-dashboard-secondary { grid-template-columns: minmax(0, 1fr); }
   .adm-dashboard-kpis { gap: 8px; }
   .adm-metric { padding: 10px; }
@@ -311,8 +266,23 @@
 .adm-redesign .adm-account-page { display: none; }
 @media (max-width: 860px) {
   .adm-redesign .adm-account-side { display: none; }
+  /* On a phone the account card sits at the end of the page: the day's figures come first. */
   .adm-redesign .adm-account-page {
-    display: grid; gap: 12px; padding: 14px 16px; border: 1px solid var(--border); border-radius: 16px;
+    order: 99; display: grid; gap: 12px; padding: 14px 16px; border: 1px solid var(--border); border-radius: 16px;
     background: var(--surface); box-shadow: var(--admin-shadow);
   }
 }
+
+/* The logbook: recent changes written on lined paper with a red margin, like the register on an office desk. */
+.logbook { position: relative; background-color: var(--surface); }
+.logbook .adm-feed, .logbook-paper { position: relative; margin: 0; padding: 4px 0 4px 34px; list-style: none;
+  }
+.logbook .adm-feed::before, .logbook-paper::before { content: ""; position: absolute; left: 18px; top: 0; bottom: 0; width: 2px; background: color-mix(in srgb, var(--t-alert) 45%, transparent); }
+.logbook .adm-feed li:last-child { border-bottom: 0; }
+.logbook .adm-feed li { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 12px; padding: 12px 0; border-bottom: 1px dashed color-mix(in srgb, var(--chrome-1) 22%, var(--border)); animation: rise 420ms var(--ease-out) both; }
+.logbook .adm-feed li:nth-child(2) { animation-delay: 50ms; } .logbook .adm-feed li:nth-child(3) { animation-delay: 100ms; } .logbook .adm-feed li:nth-child(n+4) { animation-delay: 150ms; }
+.logbook .adm-feed p { margin: 2px 0; }
+.logbook .adm-dot { width: 10px; height: 10px; margin-top: 6px; border-radius: 50%; background: var(--brand-grad); box-shadow: 0 0 0 3px var(--surface); }
+.adm-redesign .adm-sec-head h2 { display: flex; align-items: center; gap: 10px; }
+.adm-redesign .adm-sec-head h2 svg { color: var(--accent); }
+.adm-locked { border-radius: 20px; }

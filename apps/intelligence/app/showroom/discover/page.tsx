@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "../../../components/link";
 import type { Metadata } from "next";
 import { discover, sanitizeTurns } from "@vandlabs/data/discovery";
 import { ShowroomGrid } from "@/components/showroom/vehicle-card";

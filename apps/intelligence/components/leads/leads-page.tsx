@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import Link from "../link";
 import { useEffect, useMemo, useState } from "react";
 import { addFollowUp, addLead, assignLead, cancelAppointment, canMessage, changeStage, LEAD_SOURCES, leadsForExport, logOutcome, mergeLeads, retryMessage, scheduleAppointment, sendMessage, toggleTask } from "@/lib/actions";
 import { LEAD_STAGES, type Lead, type LeadStage, type Sale, type Vehicle } from "@/lib/domain";

@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import Link from "../link";
 import { useEffect, useState } from "react";
 import { publishVehicles } from "@/lib/actions";
 import type { Vehicle } from "@/lib/domain";

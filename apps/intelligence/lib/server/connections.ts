@@ -1,4 +1,4 @@
-import { adAccountStatus, canManageAds, metaBase, providerConfigured, readConnections } from "./ad-accounts";
+import { adAccountStatus, canManageAds, completeConnection, metaBase, providerConfigured, readConnections } from "./ad-accounts";
 import { readChannels, saveChannel } from "./channels";
 import { tenantTx } from "./db";
 import type { Principal } from "./identity";
@@ -67,6 +67,17 @@ export async function completeWhatsApp(principal: Principal, code: string, redir
   const saved = await saveChannel(principal, { channel: "whatsapp", enabled: true, externalId: number.id, token });
   if (!saved.ok) return saved;
   return { ok: true, accountName: [number.name, number.display].filter(Boolean).join(" ") || "WhatsApp Business" };
+}
+
+/**
+ * Finishes the Facebook login. The same login links the Page's Instagram account, so its direct messages are switched on
+ * for the AI agent as well, checked with Meta first. Ads stay connected even if the inbox cannot be switched on.
+ */
+export async function completeMeta(principal: Principal, code: string, redirectUri: string): Promise<{ ok: true; accountName: string } | { ok: false; message: string }> {
+  const result = await completeConnection(principal, "meta", code, redirectUri);
+  if (!result.ok) return result;
+  if (result.inbox) await saveChannel(principal, { channel: "instagram", enabled: true, externalId: result.inbox.id, token: result.inbox.token }).catch(() => undefined);
+  return { ok: true, accountName: result.accountName };
 }
 
 /** Disconnecting deletes the stored token and switches the WhatsApp inbox off. */

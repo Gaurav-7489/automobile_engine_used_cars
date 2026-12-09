@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "../../components/link";
 import { Brand } from "@/components/brand";
 import { InstallApp } from "@/components/install-app";
 import { DesktopDownloads } from "@/components/desktop-downloads";

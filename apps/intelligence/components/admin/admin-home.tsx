@@ -1,8 +1,8 @@
 "use client";
 
-import Link from "next/link";
+import Link from "../link";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { clearRemoteCache } from "@/lib/remote-cache";
 import { formatDateTime } from "@/lib/format";
 import { DEMO_ACTIVITY, DEMO_DEALERSHIPS, DEMO_PLANS, type DemoDealership } from "@/lib/admin-demo";
@@ -30,16 +30,23 @@ type System = {
 type View = "overview" | "dealerships" | "inventory" | "health" | "system" | "releases" | "activity" | "security";
 type Row = { kind: "live"; w: Workspace } | { kind: "demo"; d: DemoDealership };
 
-const NAV: { key: View; label: string; icon: string }[] = [
-  { key: "overview", label: "Overview", icon: "grid" },
-  { key: "dealerships", label: "Dealerships", icon: "car" },
-  { key: "inventory", label: "Inventory", icon: "stock" },
-  { key: "health", label: "Customer health", icon: "heart" },
-  { key: "system", label: "System health", icon: "pulse" },
-  { key: "releases", label: "Releases & tests", icon: "flask" },
-  { key: "activity", label: "Activity & audit", icon: "list" },
-  { key: "security", label: "Security", icon: "shield" },
+/** Plain words first: the four places a business owner uses, then the technical ones, grouped as "Behind the scenes". */
+const NAV: { key: View; label: string; icon: string; tech?: boolean }[] = [
+  { key: "overview", label: "Today", icon: "grid" },
+  { key: "dealerships", label: "Dealerships", icon: "store" },
+  { key: "inventory", label: "Cars", icon: "car" },
+  { key: "health", label: "Happy customers", icon: "heart" },
+  { key: "activity", label: "Logbook", icon: "list" },
+  { key: "system", label: "Is it working?", icon: "pulse", tech: true },
+  { key: "releases", label: "Updates", icon: "flask", tech: true },
+  { key: "security", label: "Safety", icon: "shield", tech: true },
 ];
+const ABOUT: Record<View, string> = {
+  overview: "", dealerships: "Every showroom on VandLabs: who owns it, its plan and its team.", inventory: "How many cars each showroom has, and how many are on its website.",
+  health: "Which showrooms are thriving and which may need a call.", activity: "Every change anyone made, written down like an office logbook.",
+  system: "Live checks on the servers, database and connections. Green means working.", releases: "The version that is running now and the checks it passed.",
+  security: "How dealership data is kept private and safe.",
+};
 const SUITE_LABEL: Record<string, string> = { security: "Security", database: "Database", intelligence: "Intelligence engine", "intelligence-prod": "Live workspace (PostgreSQL)", "product-ui": "Product UI", cloudflare: "Cloudflare build", unified: "Browser: sign-in and boundaries", "local-stack": "Browser: accessibility, visual, flows" };
 const DEMO_KEY = "vl-admin-demo";
 const inr = (n: number) => `₹${n.toLocaleString("en-IN")}`;
@@ -117,6 +124,13 @@ export function AdminConsole({ name, email, locked }: { name: string; email: str
   const health = system ? Math.round((system.checks.reduce((n, c) => n + (c.status === "pass" ? 1 : c.status === "warn" ? 0.6 : 0), 0) / Math.max(1, system.checks.length)) * 100) : null;
   const mrr = demo ? DEMO_DEALERSHIPS.filter((d) => d.status === "Active").reduce((n, d) => n + DEMO_PLANS[d.plan], 0) : null;
   const totalTests = (system?.tests ?? []).reduce((n, s) => n + s.tests, 0);
+  // One sentence anyone can read: is the platform fine right now?
+  const failing = system?.checks.filter((c) => c.status === "fail").length ?? 0;
+  const review = system?.checks.filter((c) => c.status === "warn").length ?? 0;
+  const mood = !system ? { tone: "wait", text: "Checking that everything is working…" }
+    : failing ? { tone: "bad", text: `${failing} thing${failing === 1 ? " needs" : "s need"} fixing. See “Is it working?” for what and why.` }
+      : review ? { tone: "warn", text: `Everything is running. ${review} small thing${review === 1 ? "" : "s"} to look at when you have a minute.` }
+        : { tone: "good", text: "Everything is running smoothly." };
   const displayName = name.trim() || "VandLabs";
   const initials = displayName === "VandLabs" ? "VL" : displayName.split(/\s+/).slice(0, 2).map((part) => part[0]).join("").toUpperCase();
   const openRequests = () => { setRequestsOpen(true); setView("dealerships"); };
@@ -204,10 +218,13 @@ export function AdminConsole({ name, email, locked }: { name: string; email: str
         <div id="adm-menu" className="adm-menu">
         <nav className="adm-nav" ref={navHost} aria-label="Sections">
           <GlassIndicator host={navHost} selector="button.on" deps={[view, menuOpen]} />
-          {NAV.map((n) => (
-            <button key={n.key} type="button" className={view === n.key ? "on" : ""} aria-current={view === n.key ? "page" : undefined} onClick={() => choose(n.key)}>
-              <Icon name={n.icon} size={23} /><span>{n.label}</span>
-            </button>
+          {NAV.map((n, i) => (
+            <Fragment key={n.key}>
+              {n.tech && !NAV[i - 1]?.tech ? <p className="adm-nav-group" aria-hidden="true">Behind the scenes</p> : null}
+              <button type="button" className={`${view === n.key ? "on" : ""}${n.tech ? " tech" : ""}`} aria-current={view === n.key ? "page" : undefined} onClick={() => choose(n.key)}>
+                <Icon name={n.icon} size={21} /><span>{n.label}</span>
+              </button>
+            </Fragment>
           ))}
         </nav>
         </div>
@@ -227,9 +244,9 @@ export function AdminConsole({ name, email, locked }: { name: string; email: str
         </div>
         <header className={`adm-head ${view === "overview" ? "adm-dashboard-hero" : ""}`}>
           <div className="adm-heading">
-            <p className="adm-eyebrow">Platform administration</p>
-            <h1 className="adm-title" id="page-title">{view === "overview" ? <>{greet},<br /><em>{displayName}</em></> : NAV.find((n) => n.key === view)!.label}</h1>
-            {view === "overview" ? <p className="muted">Manage dealerships, inventory and platform operations.</p> : null}
+            <p className="adm-eyebrow">{view === "overview" ? "VandLabs head office" : NAV.find((n) => n.key === view)!.tech ? "Behind the scenes" : "VandLabs head office"}</p>
+            <h1 className="adm-title" id="page-title">{view === "overview" ? <>{greet}, <em>{displayName.split(" ")[0]}</em></> : NAV.find((n) => n.key === view)!.label}</h1>
+            {view === "overview" ? <p className="adm-mood" role="status"><span className={`adm-mood-dot ${mood.tone}`} aria-hidden="true" />{mood.text}</p> : <p className="muted">{ABOUT[view]}</p>}
           </div>
           <Button variant="primary" className="adm-add" onClick={() => (locked ? signInWithGoogle() : setCreating(true))}><Icon name="plus" size={18} />Add dealership</Button>
         </header>
@@ -243,12 +260,12 @@ export function AdminConsole({ name, email, locked }: { name: string; email: str
           <div className="adm-stack">
             <section className="adm-dashboard-kpis" aria-label="Platform totals">
               {([
-                { label: "Dealerships", icon: "store", count: rows.length, note: `${(workspaces ?? []).length} live${demo ? ` · ${DEMO_DEALERSHIPS.length} demo` : ""}`, target: "dealerships" },
-                { label: "Cars in stock", icon: "car", count: sum((r) => val(r, "vehicles")), note: `${sum((r) => val(r, "published"))} published`, target: "inventory" },
-                { label: "Leads", icon: "users", count: sum((r) => val(r, "leads")), note: "All dealerships", target: "dealerships" },
-                { label: "People with access", icon: "user", count: sum((r) => val(r, "members")), note: "Active memberships", target: "dealerships" },
+                { label: "Showrooms", icon: "store", tone: "violet", count: rows.length, note: `${(workspaces ?? []).length} real${demo ? ` · ${DEMO_DEALERSHIPS.length} demo` : ""}`, target: "dealerships" },
+                { label: "Cars for sale", icon: "car", tone: "amber", count: sum((r) => val(r, "vehicles")), note: `${sum((r) => val(r, "published"))} on websites`, target: "inventory" },
+                { label: "Customer enquiries", icon: "users", tone: "pink", count: sum((r) => val(r, "leads")), note: "Across all showrooms", target: "dealerships" },
+                { label: "Team members", icon: "user", tone: "green", count: sum((r) => val(r, "members")), note: "People who can sign in", target: "dealerships" },
               ] as const).map((metric) => (
-                <button key={metric.label} className="adm-metric" type="button" onClick={() => setView(metric.target)}>
+                <button key={metric.label} className={`adm-metric tone-${metric.tone}`} type="button" onClick={() => setView(metric.target)}>
                   <span className="adm-metric-heading"><Icon name={metric.icon} size={24} />{metric.label}</span>
                   <span className="adm-metric-body"><strong>{workspaces === null && !demo ? "—" : metric.count.toLocaleString("en-IN")}</strong><span>{metric.note}</span><Icon name="arrowRight" size={17} /></span>
                 </button>
@@ -256,12 +273,12 @@ export function AdminConsole({ name, email, locked }: { name: string; email: str
             </section>
             <div className="adm-dashboard-secondary">
               <section className="card adm-access-card" aria-labelledby="ov-access">
-                <h2 id="ov-access"><Icon name="users" size={24} />Access requests</h2>
+                <h2 id="ov-access"><Icon name="users" size={24} />Access requests</h2><p className="meta">Showrooms asking to join VandLabs.</p>
                 {locked ? <Button size="sm" onClick={signInWithGoogle}>Continue with Google</Button> : <AccessRequests summary onReview={openRequests} onApproved={(email, url) => { showAssigned("Access approved", email, url); void loadWorkspaces(); }} />}
               </section>
               <section className="card adm-health-card">
-                <h2><Icon name="pulse" size={24} />System health</h2>
-                <div className="adm-health-body"><Ring value={health} label="System health" /><span>{health === null ? "Checking" : health >= 85 ? "Good" : health >= 60 ? "Review" : "Needs attention"}</span><button className="adm-round" type="button" aria-label="View system health" onClick={() => setView("system")}><Icon name="arrowRight" size={17} /></button></div>
+                <h2><Icon name="pulse" size={24} />Is it working?</h2>
+                <div className="adm-health-body"><Ring value={health} label="Health score" /><span>{health === null ? "Checking" : health >= 85 ? "Yes, all good" : health >= 60 ? "Mostly, a few things to review" : "Needs attention"}</span><button className="adm-round" type="button" aria-label="See what was checked" onClick={() => setView("system")}><Icon name="arrowRight" size={17} /></button></div>
               </section>
               <section className="card adm-revenue">
                 <h2><Icon name="coins" size={24} />Monthly revenue {demo ? <Badge tone="warn">DEMO</Badge> : null}</h2>
@@ -270,7 +287,7 @@ export function AdminConsole({ name, email, locked }: { name: string; email: str
               </section>
             </div>
             <section className="card adm-dealership-list" aria-labelledby="ov-deal">
-              <div className="spread adm-sec-head"><h2 id="ov-deal"><Icon name="store" size={24} />Your dealerships</h2><button type="button" className="link-btn" onClick={() => setView("dealerships")}>View all <Icon name="arrowRight" size={16} /></button></div>
+              <div className="spread adm-sec-head"><h2 id="ov-deal"><Icon name="store" size={24} />Your showrooms</h2><button type="button" className="link-btn" onClick={() => setView("dealerships")}>View all <Icon name="arrowRight" size={16} /></button></div>
               {rows.length ? <ul>{rows.slice(0, 4).map((row) => (
                 <li key={row.kind === "live" ? row.w.tenantId : row.d.tenantId}>
                   <span className="adm-dealer-mark" aria-hidden="true"><Icon name="store" size={28} /></span>
@@ -284,12 +301,9 @@ export function AdminConsole({ name, email, locked }: { name: string; email: str
                 </li>
               ))}</ul> : <EmptyState title={workspaces === null && !locked ? "Loading dealerships" : "No dealerships yet"}>{locked ? "Sign in with Google to view live dealerships." : "Add a dealership to get started."}</EmptyState>}
             </section>
-            <div className="adm-two">
-              <section className="card" aria-labelledby="ov-health"><div className="spread adm-sec-head"><h2 className="h3" id="ov-health">System health</h2><button type="button" className="link-btn" onClick={() => setView("system")}>Details</button></div><Checks system={system} compact /></section>
-              <section className="card" aria-labelledby="ov-act"><div className="spread adm-sec-head"><h2 className="h3" id="ov-act">Recent activity</h2><button type="button" className="link-btn" onClick={() => setView("activity")}>All activity</button></div>
-                {demo ? <ul className="adm-feed">{DEMO_ACTIVITY.slice(0, 5).map((a, i) => <li key={i}><span className="adm-dot" /><div><strong>{a.dealership}</strong> <Badge tone="warn">DEMO</Badge><p>{a.action}</p><span className="meta">{a.actor} · {formatDateTime(a.at)}</span></div></li>)}</ul> : <p className="muted">Live activity is in Activity & audit.</p>}
-              </section>
-            </div>
+            <section className="card logbook" aria-labelledby="ov-act"><div className="spread adm-sec-head"><h2 className="h3" id="ov-act"><Icon name="list" size={22} />Today&rsquo;s logbook</h2><button type="button" className="link-btn" onClick={() => setView("activity")}>Open the logbook</button></div>
+              {demo ? <ul className="adm-feed">{DEMO_ACTIVITY.slice(0, 5).map((a, i) => <li key={i}><span className="adm-dot" /><div><strong>{a.dealership}</strong> <Badge tone="warn">DEMO</Badge><p>{a.action}</p><span className="meta">{a.actor} · {formatDateTime(a.at)}</span></div></li>)}</ul> : <p className="muted">Every change made at a showroom is written in the logbook.</p>}
+            </section>
           </div>
         ) : null}
 
@@ -374,7 +388,7 @@ export function AdminConsole({ name, email, locked }: { name: string; email: str
         {view === "activity" ? (
           <div className="adm-stack">
             {locked ? lockedPanel("The platform audit log and live activity") : <PlatformAudit dealerships={(workspaces ?? []).map((w) => ({ tenantId: w.tenantId, organization: w.organization }))} />}
-            {demo ? <section className="card"><h2 className="h3">Demo activity <Badge tone="warn">DEMO</Badge></h2><ul className="adm-feed">{DEMO_ACTIVITY.map((a, i) => <li key={i}><span className="adm-dot" /><div><strong>{a.dealership}</strong><p>{a.action}</p><span className="meta">{a.actor} · {formatDateTime(a.at)}</span></div></li>)}</ul></section> : null}
+            {demo ? <section className="card logbook"><h2 className="h3">Demo logbook <Badge tone="warn">DEMO</Badge></h2><ul className="adm-feed">{DEMO_ACTIVITY.map((a, i) => <li key={i}><span className="adm-dot" /><div><strong>{a.dealership}</strong><p>{a.action}</p><span className="meta">{a.actor} · {formatDateTime(a.at)}</span></div></li>)}</ul></section> : null}
           </div>
         ) : null}
 

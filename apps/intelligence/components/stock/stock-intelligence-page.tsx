@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import Link from "../link";
 import { formatLakh2, formatMoney, MISSING } from "@/lib/format";
 import type { StockReport } from "@/lib/server/stock-model";
 import { RemotePanel } from "../panel";

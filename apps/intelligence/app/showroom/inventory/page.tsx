@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "../../../components/link";
 import type { Metadata } from "next";
 import { CarFilter } from "@/components/listing/car-filter";
 import { ShowroomGrid } from "@/components/showroom/vehicle-card";

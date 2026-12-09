@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import Link from "../link";
 import { useMemo, useState } from "react";
 import { approveCampaign, attributionFrom, campaignPerformance, channelStatus, createCampaign, metricsFor, recordCampaignResults, type CampaignAttribution, pauseCampaign, publishCampaign, resumeCampaign, submitCampaign, totalBudget, updateCampaign, withdrawCampaign } from "@/lib/actions";
 import type { Campaign, CampaignStatus, Vehicle } from "@/lib/domain";

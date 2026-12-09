@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import Link from "../link";
 import { useEffect, useMemo, useState } from "react";
 import { bulkArchive, bulkAssignBranch, importCommit, importPreview, IMPORT_COLUMNS, publishVehicles, transitionVehicle, type ImportRow, type PublishResult, type Transition } from "@/lib/actions";
 import type { Lifecycle, Vehicle } from "@/lib/domain";

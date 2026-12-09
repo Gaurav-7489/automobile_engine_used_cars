@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import Link from "../link";
 import { useEffect, useMemo, useState } from "react";
 import { acknowledge, assignAlerts, RESOLUTION_CODES, resolve, snooze, updateRules, type SnoozeChoice } from "@/lib/actions";
 import type { Alert } from "@/lib/domain";

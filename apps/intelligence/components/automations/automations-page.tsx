@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import Link from "../link";
 import { useState } from "react";
 import { LEAD_STAGES, type LeadStage } from "@/lib/domain";
 import { OUTCOME_LABEL, TRIGGER_LABEL, type AutomationRule, type AutomationRun, type AutomationTrigger, type RunOutcome } from "@/lib/automation";
