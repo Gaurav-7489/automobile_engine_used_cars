@@ -16,7 +16,8 @@ type Props = { providers: { id: "google" | "microsoft"; label: string }[]; legac
 export function LoginExperience({ providers, legacy = false }: Props) {
   const router = useRouter();
   // A new sign-in never sees data cached for whoever used this tab before.
-  useEffect(() => { clearRemoteCache(); }, []);
+  // Wake a sleeping (scale-to-zero) database while the person types, so signing in does not wait for it.
+  useEffect(() => { clearRemoteCache(); void fetch("/api/health", { cache: "no-store" }).catch(() => undefined); }, []);
   const params = useSearchParams();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");

@@ -22,6 +22,7 @@ import { GlassIndicator } from "./liquid-glass/glass";
 import { ALL_BRANCHES } from "@/lib/fixtures/branches";
 import { sumAlertCounts } from "@/lib/selectors";
 import { clearRemoteCache, warm } from "@/lib/remote-cache";
+import { BrandMark } from "./brand";
 
 /** Pointer, focus or touch on a destination starts loading its data, so it is usually ready before the click lands. */
 const warmOn = (path: string) => ({ onPointerEnter: () => warm(path), onFocus: () => warm(path), onTouchStart: () => warm(path) });
@@ -129,7 +130,7 @@ export function Shell({ children, platformAdmin = false }: { children: ReactNode
       <div className="desk-app">
         <header className={`desk-top${scrolled ? " is-scrolled" : ""}`}>
           <Link href={href("/app/overview")} className="desk-brand" aria-label={`${dealer}, go home`} {...warmOn("/app/overview")}>
-            <span className="desk-brand-mark" aria-hidden="true">{initials(dealer)}</span>
+            <span className="desk-brand-mark" aria-hidden="true"><BrandMark size={24} /></span>
             <span className="desk-brand-text"><strong>{dealer}</strong><span>with VandLabs</span></span>
           </Link>
           <button type="button" className="desk-find" onClick={() => setSearchOpen(true)} aria-label="Find a car or a customer, or ask anything">

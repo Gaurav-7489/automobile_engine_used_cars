@@ -50,22 +50,22 @@ export function JoinExperience({ token, legacy = false }: { token: string; legac
         <div className="login-mobile-brand"><Brand sub={false} /></div>
         {info === null ? <p className="muted" role="status">Checking your link…</p> : info === "invalid" ? (
           <div className="login-form stack">
-            <h1 className="h1" style={{ fontSize: 32, lineHeight: "40px" }}>This link cannot be used</h1>
+            <h1 className="h1 login-title">This link cannot be used</h1>
             <Notice tone="warn" role="alert">It may have expired or already been used. Ask your workspace owner for a new one.</Notice>
             <Link className="btn" href="/login">Back to sign in</Link>
           </div>
         ) : !legacy ? (
           <div className="login-form stack">
-            <h1 className="h1" style={{ fontSize: 32, lineHeight: "40px" }}>{info.kind === "reset" ? "Passwords are no longer used" : "Your access is ready"}</h1>
+            <h1 className="h1 login-title">{info.kind === "reset" ? "Passwords are no longer used" : "Your access is ready"}</h1>
             <p className="muted">{info.kind === "reset" ? "Sign in with Google using" : "Sign in with the Google account for"} <strong>{info.email}</strong>. No password is needed.</p>
             <a className="btn btn-primary btn-block sso-btn" href="/api/auth/sso/google">Continue with Google</a>
             <p className="meta">Use exactly this email&apos;s Google account. Other Google accounts are refused.</p>
           </div>
         ) : (
-          <form className="login-form" onSubmit={submit} noValidate>
-            <div>
-              <h1 className="h1" style={{ fontSize: 32, lineHeight: "40px" }}>{info.kind === "reset" ? "Choose a new password" : "Set your password"}</h1>
-              <p className="muted" style={{ marginTop: 8 }}>{info.kind === "reset" ? "For" : "Welcome. This invitation is for"} <strong>{info.email}</strong>.</p>
+          <form className="login-form beam" onSubmit={submit} noValidate>
+            <div className="login-head">
+              <h1 className="h1 login-title">{info.kind === "reset" ? "Choose a new password" : "Set your password"}</h1>
+              <p className="muted">{info.kind === "reset" ? "For" : "Welcome. This invitation is for"} <strong>{info.email}</strong>.</p>
             </div>
             {error ? <FormSummary errors={{ form: error }} label="Problem" /> : null}
             <PasswordField label="New password" name="new-password" autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} help="At least 12 characters. Use a phrase only you know." />

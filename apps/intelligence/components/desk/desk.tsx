@@ -51,6 +51,8 @@ export function Desk() {
     ].filter((n) => n.show && n.count > 0);
   }, [followUps.data, m, counts.critical, counts.overdue]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // Until the first numbers arrive, show a shimmer rather than zeros that look like real figures.
+  const loading = !overview.data;
   const stats = { onSale: m?.available ?? 0, getting: m?.preparation ?? 0, value: formatMoney(m?.landedCapital ?? 0) };
 
   const firstName = session.name.split(/\s+/)[0] || "there";
@@ -73,16 +75,16 @@ export function Desk() {
           <div>
             <span className="hero-kicker"><span className="live-dot" aria-hidden="true" />{working.length ? "VandLabs is working for you" : "Your showroom, at a glance"}</span>
             <h1 className="desk-greeting" id="page-title" tabIndex={-1}>{greeting(new Date().getHours())}, <em>{firstName}</em></h1>
-            <p className="desk-sub">{needs.length ? `${needs.reduce((n, x) => n + x.count, 0)} things need you today. Everything else is handled.` : "Nothing needs you right now. Your cars, customers and messages are being looked after."}</p>
+            <p className="desk-sub">{loading ? "Checking your showroom…" : needs.length ? `${needs.reduce((n, x) => n + x.count, 0)} things need you today. Everything else is handled.` : "Nothing needs you right now. Your cars, customers and messages are being looked after."}</p>
             <div className="hero-actions">
               {allowed.has("inventory") ? <Link className="btn hero-cta" href={href("/app/inventory")}><Icon name="plus" size={18} />Add a car</Link> : null}
               {allowed.has("leads") ? <Link className="btn" href={href("/app/leads")}><Icon name="users" size={18} />See customers</Link> : null}
             </div>
           </div>
           <dl className="hero-stats">
-            <div className="hero-stat"><dt className="sr-only">Cars on sale</dt><dd><b><CountUp value={String(stats.onSale)} /></b><span>cars on sale</span></dd></div>
-            <div className="hero-stat"><dt className="sr-only">Cars getting ready</dt><dd><b><CountUp value={String(stats.getting)} /></b><span>getting ready</span></dd></div>
-            <div className="hero-stat"><dt className="sr-only">Money in cars</dt><dd><b><CountUp value={stats.value} /></b><span>money in cars</span></dd></div>
+            <div className="hero-stat"><dt className="sr-only">Cars on sale</dt><dd><b>{loading ? <span className="stat-skel" aria-label="Loading" /> : <CountUp value={String(stats.onSale)} />}</b><span>cars on sale</span></dd></div>
+            <div className="hero-stat"><dt className="sr-only">Cars getting ready</dt><dd><b>{loading ? <span className="stat-skel" aria-label="Loading" /> : <CountUp value={String(stats.getting)} />}</b><span>getting ready</span></dd></div>
+            <div className="hero-stat"><dt className="sr-only">Money in cars</dt><dd><b>{loading ? <span className="stat-skel" aria-label="Loading" /> : <CountUp value={stats.value} />}</b><span>money in cars</span></dd></div>
           </dl>
         </div>
       </header>
@@ -120,7 +122,7 @@ export function Desk() {
           {TILES.filter((t) => allowed.has(t.key)).map((t) => {
             const nav = visibleNav(session.role, state.entitlements).find((n) => n.key === t.key)!;
             return (
-              <Link key={t.key} href={href(nav.href)} className={`tile tone-${t.tone}${t.size === "feature" ? " is-wide is-feature" : t.size === "wide" ? " is-wide" : ""}`}>
+              <Link key={t.key} href={href(nav.href)} className={`tile tone-${t.tone}${t.size === "feature" ? " is-wide is-feature beam" : t.size === "wide" ? " is-wide" : ""}`}>
                 <span className="tile-icon" aria-hidden="true"><Icon name={t.icon} size={26} /></span>
                 <strong className="tile-title">{t.title}</strong>
                 <span className="tile-says">{t.says}</span>

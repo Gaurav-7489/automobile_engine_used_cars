@@ -39,7 +39,7 @@ test("no WebGL layer draws the interface: the engine is not shipped or mounted",
 
 test("the design layer loads after the base stylesheet, with its fonts bundled from this site", async () => {
   const layout = await read("app/layout.tsx");
-  const order = ["@fontsource-variable/inter", "@fontsource-variable/bricolage-grotesque", "./globals.css", "./design.css"].map((s) => layout.indexOf(s));
+  const order = ["@fontsource-variable/geist", "@fontsource-variable/geist-mono", "./globals.css", "./design.css"].map((s) => layout.indexOf(s));
   assert.ok(order.every((i) => i >= 0), "a stylesheet or font is not imported");
   assert.deepEqual([...order].sort((a, b) => a - b), order, "design.css must come after globals.css");
 });

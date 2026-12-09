@@ -12,7 +12,27 @@ import { buildLead, buildLedgerSale, buildVehicle, landedOf, type DocEntry, type
 const BATCH = 1500;
 const lastSync = new Map<string, number>();
 /** Reads inside this window reuse the previous check. Writes always force a check, so a person always sees their own changes at once. */
-const FRESH_MS = 3000;
+const FRESH_MS = 10_000;
+
+/* Rows whose index entry is missing or older than its source. Shared by the one-round-trip staleness probe and the rebuild. */
+const VEHICLES_STALE = `FROM vehicles v
+     LEFT JOIN intelligence_documents d ON d.tenant_id = v.tenant_id AND d.collection = 'vehicles' AND d.id = v.stock_id
+     LEFT JOIN stock_costs sc ON sc.tenant_id = v.tenant_id AND sc.vehicle_id = v.id
+     LEFT JOIN intelligence_vehicle_index i ON i.tenant_id = v.tenant_id AND i.stock_id = v.stock_id
+     WHERE v.tenant_id = $1 AND (i.stock_id IS NULL OR i.shared_updated_at <> v.updated_at OR i.doc_updated_at IS DISTINCT FROM d.updated_at OR i.cost_version IS DISTINCT FROM sc.version)`;
+const LEADS_STALE = `FROM leads l
+     LEFT JOIN vehicles v ON v.tenant_id = l.tenant_id AND v.id = l.vehicle_id
+     LEFT JOIN intelligence_documents d ON d.tenant_id = l.tenant_id AND d.collection = 'leads' AND d.id = coalesce(l.payload->>'intelligenceId', 'L-' || substr(l.id::text, 1, 8))
+     LEFT JOIN intelligence_lead_index i ON i.tenant_id = l.tenant_id AND i.lead_id = coalesce(l.payload->>'intelligenceId', 'L-' || substr(l.id::text, 1, 8))
+     WHERE l.tenant_id = $1 AND (i.lead_id IS NULL OR i.shared_updated_at <> l.updated_at OR i.doc_updated_at IS DISTINCT FROM d.updated_at)`;
+const DOC_SALES_STALE = `FROM intelligence_documents d
+     LEFT JOIN intelligence_sale_index i ON i.tenant_id = d.tenant_id AND i.sale_id = d.id
+     WHERE d.tenant_id = $1 AND d.collection = 'sales' AND (i.sale_id IS NULL OR i.source_updated_at <> d.updated_at)`;
+const LEDGER_STALE = `FROM sales s
+     JOIN vehicles v ON v.tenant_id = s.tenant_id AND v.id = s.vehicle_id
+     LEFT JOIN intelligence_sale_index i ON i.tenant_id = s.tenant_id AND i.sale_id = 'S-' || substr(s.id::text, 1, 8)
+     WHERE s.tenant_id = $1 AND i.sale_id IS NULL
+       AND NOT EXISTS (SELECT 1 FROM intelligence_documents d WHERE d.tenant_id = s.tenant_id AND d.collection = 'sales' AND d.payload->>'vehicleId' = v.stock_id)`;
 
 /** Full-precision UTC timestamp text, the same value the workspace read sees through JSON. */
 const ts = (col: string, as: string) => `to_char(${col} AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS ${as}`;
@@ -71,25 +91,31 @@ export async function syncReadModel(c: SqlClient, tenantId: string, options: { f
   // its pooled connection, behind every other page and prefetch loading for the same dealership. If another request is
   // already rebuilding, this read uses the index as it stands (the same short staleness FRESH_MS already allows), unless
   // the index has never been built for this dealership, in which case it waits rather than show empty lists.
+  // One round trip answers "is anything stale?" (and, for a read, takes the rebuild lock if it is free). In the common case
+  // nothing changed and the request goes straight on; no row data crosses the wire until something actually needs rebuilding.
   if (options.force) await c.query("SELECT pg_advisory_xact_lock(hashtextextended($1, 5))", [tenantId]);
-  else if ((await c.query("SELECT pg_try_advisory_xact_lock(hashtextextended($1, 5)) AS ok", [tenantId])).rows[0]?.ok !== true) {
-    const built = (await c.query("SELECT EXISTS (SELECT 1 FROM intelligence_vehicle_index WHERE tenant_id = $1) OR NOT EXISTS (SELECT 1 FROM vehicles WHERE tenant_id = $1) AS ok", [tenantId])).rows[0]?.ok === true;
-    if (built) return 0;
+  const probe = (await c.query(
+    `SELECT ${options.force ? "true" : "pg_try_advisory_xact_lock(hashtextextended($1::uuid::text, 5))"} AS locked,
+            EXISTS (SELECT 1 ${VEHICLES_STALE}) AS vehicles, EXISTS (SELECT 1 ${LEADS_STALE}) AS leads,
+            EXISTS (SELECT 1 ${DOC_SALES_STALE}) OR EXISTS (SELECT 1 ${LEDGER_STALE}) AS sales,
+            EXISTS (SELECT 1 FROM intelligence_vehicle_index WHERE tenant_id = $1) OR NOT EXISTS (SELECT 1 FROM vehicles WHERE tenant_id = $1) AS built`,
+    [tenantId])).rows[0] as { locked: boolean; vehicles: boolean; leads: boolean; sales: boolean; built: boolean };
+  if (!probe.vehicles && !probe.leads && !probe.sales) { lastSync.set(tenantId, now); return 0; }
+  // Another request is rebuilding: a read uses the index as it stands, unless it has never been built for this dealership.
+  if (!probe.locked) {
+    if (probe.built) return 0;
     await c.query("SELECT pg_advisory_xact_lock(hashtextextended($1, 5))", [tenantId]);
   }
   lastSync.set(tenantId, now);
-  const firstBranch = String(((await c.query("SELECT id FROM locations WHERE tenant_id = $1 ORDER BY name LIMIT 1", [tenantId])).rows[0] as Row | undefined)?.id ?? "");
+  const firstBranch = probe.leads || probe.sales ? String(((await c.query("SELECT id FROM locations WHERE tenant_id = $1 ORDER BY name LIMIT 1", [tenantId])).rows[0] as Row | undefined)?.id ?? "") : "";
   let refreshed = 0;
 
   /* Vehicles: any difference in the shared row, the Intelligence document or the cost ledger rebuilds the row. */
-  const staleVehicles = (await c.query(
+  const staleVehicles = !probe.vehicles ? [] : (await c.query(
     `SELECT v.id, v.stock_id, v.location_id, v.payload, v.availability_status, v.publish_status, ${ts('v.created_at', 'created_at')}, ${ts('v.updated_at', 'updated_at')}, v.updated_at::text AS updated_txt,
             d.payload AS doc_payload, ${ts('d.updated_at', 'doc_updated_at')}, d.updated_at::text AS doc_updated_txt, sc.payload AS cost_payload, sc.version AS cost_version
-     FROM vehicles v
-     LEFT JOIN intelligence_documents d ON d.tenant_id = v.tenant_id AND d.collection = 'vehicles' AND d.id = v.stock_id
-     LEFT JOIN stock_costs sc ON sc.tenant_id = v.tenant_id AND sc.vehicle_id = v.id
-     LEFT JOIN intelligence_vehicle_index i ON i.tenant_id = v.tenant_id AND i.stock_id = v.stock_id
-     WHERE v.tenant_id = $1 AND (i.stock_id IS NULL OR i.shared_updated_at <> v.updated_at OR i.doc_updated_at IS DISTINCT FROM d.updated_at OR i.cost_version IS DISTINCT FROM sc.version)`, [tenantId])).rows as Row[];
+
+     ${VEHICLES_STALE}`, [tenantId])).rows as Row[];
   if (staleVehicles.length) {
     const rows = staleVehicles.map((r) => {
       const doc: DocEntry | undefined = r.doc_payload ? { payload: r.doc_payload, updatedAt: ms(r.doc_updated_at) } : undefined;
@@ -101,15 +127,12 @@ export async function syncReadModel(c: SqlClient, tenantId: string, options: { f
   }
 
   /* Leads. */
-  const staleLeads = (await c.query(
+  const staleLeads = !probe.leads ? [] : (await c.query(
     `SELECT l.id, l.location_id, l.vehicle_id, l.payload, l.stage, l.source, l.campaign, ${ts('l.created_at', 'created_at')}, ${ts('l.updated_at', 'updated_at')}, l.updated_at::text AS updated_txt, v.stock_id AS vehicle_stock_id,
             d.payload AS doc_payload, ${ts('d.updated_at', 'doc_updated_at')}, d.updated_at::text AS doc_updated_txt,
             coalesce(l.payload->>'intelligenceId', 'L-' || substr(l.id::text, 1, 8)) AS public_id
-     FROM leads l
-     LEFT JOIN vehicles v ON v.tenant_id = l.tenant_id AND v.id = l.vehicle_id
-     LEFT JOIN intelligence_documents d ON d.tenant_id = l.tenant_id AND d.collection = 'leads' AND d.id = coalesce(l.payload->>'intelligenceId', 'L-' || substr(l.id::text, 1, 8))
-     LEFT JOIN intelligence_lead_index i ON i.tenant_id = l.tenant_id AND i.lead_id = coalesce(l.payload->>'intelligenceId', 'L-' || substr(l.id::text, 1, 8))
-     WHERE l.tenant_id = $1 AND (i.lead_id IS NULL OR i.shared_updated_at <> l.updated_at OR i.doc_updated_at IS DISTINCT FROM d.updated_at)`, [tenantId])).rows as Row[];
+
+     ${LEADS_STALE}`, [tenantId])).rows as Row[];
   if (staleLeads.length) {
     const ids = staleLeads.map((r) => r.id);
     const tasks = (await c.query(`SELECT id, lead_id, payload, ${ts("due_at", "due_at")}, completed FROM tasks WHERE tenant_id = $1 AND lead_id = ANY($2::uuid[])`, [tenantId, ids])).rows as Row[];
@@ -125,16 +148,10 @@ export async function syncReadModel(c: SqlClient, tenantId: string, options: { f
   }
 
   /* Sales: Intelligence's own sale documents, plus ledger sales for vehicles that have no such document. */
-  const staleDocSales = (await c.query(
-    `SELECT d.id, d.payload, d.updated_at::text AS updated_txt FROM intelligence_documents d
-     LEFT JOIN intelligence_sale_index i ON i.tenant_id = d.tenant_id AND i.sale_id = d.id
-     WHERE d.tenant_id = $1 AND d.collection = 'sales' AND (i.sale_id IS NULL OR i.source_updated_at <> d.updated_at)`, [tenantId])).rows as Row[];
-  const staleLedger = (await c.query(
-    `SELECT s.id, s.vehicle_id, s.payload, s.amount, ${ts('s.sold_at', 'sold_at')}, s.sold_at::text AS sold_txt, v.stock_id FROM sales s
-     JOIN vehicles v ON v.tenant_id = s.tenant_id AND v.id = s.vehicle_id
-     LEFT JOIN intelligence_sale_index i ON i.tenant_id = s.tenant_id AND i.sale_id = 'S-' || substr(s.id::text, 1, 8)
-     WHERE s.tenant_id = $1 AND i.sale_id IS NULL
-       AND NOT EXISTS (SELECT 1 FROM intelligence_documents d WHERE d.tenant_id = s.tenant_id AND d.collection = 'sales' AND d.payload->>'vehicleId' = v.stock_id)`, [tenantId])).rows as Row[];
+  const staleDocSales = !probe.sales ? [] : (await c.query(
+    `SELECT d.id, d.payload, d.updated_at::text AS updated_txt ${DOC_SALES_STALE}`, [tenantId])).rows as Row[];
+  const staleLedger = !probe.sales ? [] : (await c.query(
+    `SELECT s.id, s.vehicle_id, s.payload, s.amount, ${ts('s.sold_at', 'sold_at')}, s.sold_at::text AS sold_txt, v.stock_id ${LEDGER_STALE}`, [tenantId])).rows as Row[];
   if (staleDocSales.length || staleLedger.length) {
     const saleRows: Record<string, unknown>[] = staleDocSales.map((r) => saleIndexRow(r.payload as Sale, r.updated_txt, false));
     if (staleLedger.length) {
