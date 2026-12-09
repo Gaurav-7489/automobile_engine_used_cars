@@ -13,6 +13,7 @@ import { Dialog, Drawer } from "../overlay";
 import { Panel } from "../panel";
 import { useRemote } from "../use-remote";
 import { useToast } from "../toast";
+import { BrandMark } from "../brand-mark";
 import { Badge, Button, EmptyState, ErrorPanel, FormSummary, Notice, PageHead, PanelSkeleton, RupeeField, SelectField, Tabs, TextArea, TextField } from "../ui";
 import { useScopedHref, useUrlState, useWorkspace } from "../workspace";
 import { EvidenceBadge } from "../market/common";
@@ -155,7 +156,7 @@ function Workbench({ vehicle, draft, mode }: { vehicle: Vehicle; draft?: PriceRe
       {conflict ? <Notice tone="danger" role="alert"><strong>Approval blocked.</strong> {conflict} Refresh the evidence and resubmit; the audit keeps the old request.{" "}{draft && mode !== "draft" ? <Link className="accent-text" href={href("/app/pricing", { vehicle: vehicle.id })}>Open a fresh review</Link> : null}</Notice> : null}
       <section className="card summary-card" aria-labelledby="sum-title">
         <div className="spread" style={{ flexWrap: "wrap" }}>
-          <h2 className="h3" id="sum-title">{vehicle.id} · {vehicle.make} {vehicle.model} · {vehicle.year}</h2>
+          <h2 className="h3 summary-title" id="sum-title"><BrandMark name={vehicle.make} size={26} /> {vehicle.id} · {vehicle.make} {vehicle.model} · {vehicle.year}</h2>
           {draft ? <div className="row-flex"><Badge tone={draft.status === "Rejected" ? "danger" : draft.status === "PartiallySynced" || draft.status === "Failed" ? "warn" : "accent"}>{STATUS_LABEL[draft.status]}</Badge><span className="meta">{draft.id} · version {vehicle.version}</span></div> : <Badge>Draft not saved</Badge>}
         </div>
         <div className="summary-grid">

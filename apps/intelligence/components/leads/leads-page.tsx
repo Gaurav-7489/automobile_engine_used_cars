@@ -15,6 +15,7 @@ import { AssignmentHistory, DealPanel, TemplatePicker } from "./deal-panel";
 import { Badge, Button, Check, EmptyState, FormSummary, Notice, PageHead, SelectField, Skeleton, Tabs, TextArea, TextField } from "../ui";
 import { useScopedHref, useUrlState, useWorkspace } from "../workspace";
 import { Icon } from "../icons";
+import { BrandMark } from "../brand-mark";
 
 const MAIN_STAGES: LeadStage[] = ["New", "Contacted", "Qualified", "Appointment"];
 const MORE_STAGES: LeadStage[] = ["Visited", "Test drive", "Negotiation", "Won", "Lost", "Nurture"];
@@ -124,7 +125,7 @@ export function LeadsPage({ leadId }: { leadId?: string }) {
                     return (
                       <tr key={l.id}>
                         <td><div className="lead-who"><Avatar name={l.name} /><span><button type="button" className="row-title" onClick={() => url.set({ lead: l.id })}>{l.name}</button><span className="sub">{l.id}</span></span></div></td>
-                        <td>{l.vehicleId ? <><span className="row-title-sm">{v ? `${v.make} ${/^5\d\dd$/.test(v.model) ? "" : v.model}`.trim() : l.vehicleId}</span>{v ? <span className="sub">{l.vehicleId}</span> : null}</> : <span className="muted">Unspecified</span>}</td>
+                        <td>{l.vehicleId ? <><span className="row-title-sm">{v ? <><BrandMark name={v.make} size={20} /> {`${v.make} ${/^5\d\dd$/.test(v.model) ? "" : v.model}`.trim()}</> : l.vehicleId}</span>{v ? <span className="sub">{l.vehicleId}</span> : null}</> : <span className="muted">Unspecified</span>}</td>
                         <td>{l.source}</td><td><Badge tone={STAGE_TONE[l.stage]}>{l.stage}</Badge></td><td><OwnerName owner={l.owner} /></td><td>{relativeAge(l.lastTouchAt, SNAPSHOT_AT)}</td>
                         <td><button type="button" className={`lead-next ${l.nextActionTone === "warning" ? "warn" : ""}`} onClick={() => url.set({ lead: l.id })}>{l.nextAction}</button></td>
                       </tr>

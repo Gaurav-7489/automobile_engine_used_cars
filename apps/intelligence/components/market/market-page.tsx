@@ -14,6 +14,7 @@ import { Panel } from "../panel";
 import { useToast } from "../toast";
 import { Button, Check, EmptyState, ErrorPanel, Notice, PageHead, SelectField, TextField, Skeleton } from "../ui";
 import { Icon } from "../icons";
+import { BrandMark } from "../brand-mark";
 import { useScopedHref, useUrlState, useWorkspace } from "../workspace";
 import { DifferenceCell, EvidenceBadge, useListings } from "./common";
 
@@ -191,7 +192,7 @@ export function MarketPage() {
                   {shown.map((r) => (
                     <tr key={r.id}>
                       {selectMode ? <td className="sel"><input type="checkbox" aria-label={`Select ${r.make} ${r.model} ${r.city}`} checked={selected.includes(r.id)} onChange={(e) => setSelected((s) => (e.target.checked ? (s.length >= 4 ? s : [...s, r.id]) : s.filter((x) => x !== r.id)))} disabled={!selected.includes(r.id) && selected.length >= 4} /></td> : null}
-                      <td className={selectMode ? "pin-col" : ""}><Link className="row-title" href={href(`/app/market/${r.id}`)}>{r.make} {r.model}</Link><span className="sub">{r.variant} · {r.source.replace("Authorised feed", "Feed")}</span></td>
+                      <td className={selectMode ? "pin-col" : ""}><Link className="row-title" href={href(`/app/market/${r.id}`)}><BrandMark name={r.make} size={20} /> {r.make} {r.model}</Link><span className="sub">{r.variant} · {r.source.replace("Authorised feed", "Feed")}</span></td>
                       <td className="num">{r.year}</td><td>{r.city}</td><td className="num">{formatKm(r.km)}</td><td className="num">{r.owners}</td>
                       <td className="num">{formatMoney(r.asking)}</td><td className="num">{r.estimate === null ? <>{MISSING}<span className="sub">Insufficient evidence</span></> : formatMoney(r.estimate)}</td>
                       <td className="num"><DifferenceCell value={r.difference} /></td>
@@ -207,7 +208,7 @@ export function MarketPage() {
               {shown.map((r) => (
                 <li key={r.id} className="card tight listing-card">
                   {selectMode ? <Check label={`Select ${r.make} ${r.model} ${r.city}`} checked={selected.includes(r.id)} onChange={(v) => setSelected((s) => (v ? (s.length >= 4 ? s : [...s, r.id]) : s.filter((x) => x !== r.id)))} /> : null}
-                  <Link href={href(`/app/market/${r.id}`)} className="h3">{r.make} {r.model} {r.variant}</Link>
+                  <span className="listing-head"><BrandMark name={r.make} size={28} /><Link href={href(`/app/market/${r.id}`)} className="h3">{r.make} {r.model} {r.variant}</Link></span>
                   <span className="meta">{r.city} · {r.year} · {formatKm(r.km)} km</span>
                   <span className="listing-price">{formatMoney(r.asking)} asking</span>
                   <span className="tone-accent meta">{r.estimate === null ? "Estimate unavailable: insufficient evidence" : `${formatMoney(r.estimate)} estimated market`} / <DifferenceCell value={r.difference} /></span>

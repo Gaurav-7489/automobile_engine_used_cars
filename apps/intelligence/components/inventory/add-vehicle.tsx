@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { addVehicle, emptyVehicleInput, validateVehicle, vehicleChecks, type VehicleInput } from "@/lib/actions";
 import type { CostLedger } from "@/lib/domain";
 import { CarSelector } from "../car-selector";
+import { ChoiceTiles } from "../choice-tiles";
 import { Icon } from "../icons";
 import { Drawer } from "../overlay";
 import { useToast } from "../toast";
@@ -145,8 +146,8 @@ export function AddVehicleDrawer({ open, onClose, defaultBranch, prefill }: { op
       footer={!allowed ? <Button onClick={onClose}>Close</Button> : phase.kind === "form" ? (
         <>
           <Button onClick={onClose}>Cancel</Button>
-          <Button onClick={() => save("preparation")}>Save in preparation</Button>
-          <Button variant="primary" onClick={() => save("available")}>Save and put on sale</Button>
+          <Button onClick={() => save("preparation")}><Icon name="wrench" size={16} aria-hidden="true" /> Save in preparation</Button>
+          <Button variant="primary" onClick={() => save("available")}><Icon name="tag" size={16} aria-hidden="true" /> Save and put on sale</Button>
         </>
       ) : phase.kind === "uploading" ? <Button variant="primary" loading loadingLabel={`Uploading photo ${phase.done + 1} of ${phase.total}`}>Uploading</Button> : (
         <>
@@ -197,8 +198,10 @@ export function AddVehicleDrawer({ open, onClose, defaultBranch, prefill }: { op
           <CarSelector required autoFocus value={{ make: form.make, model: form.model, variant: form.variant }} errors={{ make: errors.make, model: errors.model, variant: errors.variant }}
             onChange={(car) => { setForm((f) => ({ ...f, ...car })); setErrors((e) => { const next = { ...e }; delete next.make; delete next.model; delete next.variant; return next; }); }} />
           <TextField label="Year" required inputMode="numeric" maxLength={4} value={form.year} onChange={(e) => set("year", e.target.value)} error={errors.year} placeholder="e.g. 2022" />
-          <SelectField label="Fuel" required value={form.fuel} onChange={(e) => set("fuel", e.target.value as VehicleInput["fuel"])} error={errors.fuel} options={["Petrol", "Diesel", "Hybrid", "Electric"]} placeholder="Choose" />
-          <SelectField label="Gearbox" required value={form.transmission} onChange={(e) => set("transmission", e.target.value as VehicleInput["transmission"])} error={errors.transmission} options={["Manual", "Automatic"]} placeholder="Choose" />
+          <ChoiceTiles id="fuel" label="Fuel" required value={form.fuel} onChange={(v) => set("fuel", v)} error={errors.fuel}
+            options={[{ value: "Petrol", label: "Petrol", icon: "fuel" }, { value: "Diesel", label: "Diesel", icon: "fuel" }, { value: "Hybrid", label: "Hybrid", icon: "sparkle" }, { value: "Electric", label: "Electric", icon: "zap" }]} />
+          <ChoiceTiles id="gearbox" label="Gearbox" required value={form.transmission} onChange={(v) => set("transmission", v)} error={errors.transmission}
+            options={[{ value: "Manual", label: "Manual", icon: "gearbox" }, { value: "Automatic", label: "Automatic", icon: "sliders" }]} />
           <TextField label="Kilometres" required inputMode="numeric" value={form.km} onChange={(e) => set("km", e.target.value)} error={errors.km} placeholder="e.g. 32,000" />
           <TextField label="Owners so far" required inputMode="numeric" value={form.owners} onChange={(e) => set("owners", e.target.value)} error={errors.owners} />
         </div>
