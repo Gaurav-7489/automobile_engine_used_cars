@@ -84,6 +84,12 @@ export function Knowledge() {
             <div className="row-flex" style={{ flexWrap: "wrap" }}><Badge tone={s.tone}>{s.label}</Badge>{w.origin ? <code>{w.origin}</code> : null}</div>
             {w.origin && w.lastSuccessAt ? <span className="muted">{w.pages} page{w.pages === 1 ? "" : "s"}, {w.passages} passages · last read {formatShortDateTime(w.lastSuccessAt)}</span> : null}
             {w.status === "failed" && w.error ? <Notice tone="warn" role="status">{w.error}. The AI keeps using what it read last time.</Notice> : null}
+            {w.origin && data?.consent.accepted ? (
+              <ul className="stack-sm" style={{ margin: 0, paddingLeft: 18 }} aria-label="What we found on your website">
+                <li>{w.lastSuccessAt ? `Website read: ${w.pages} page${w.pages === 1 ? "" : "s"} with text for the AI.` : "Waiting for the first read. It starts right after you allow it."}</li>
+                <li>{`Car listings: ${data.listings.ready} ready to add, ${data.listings.review.length} to check.`}</li>
+              </ul>
+            ) : null}
             {!w.origin ? <Notice role="status">No website is linked to this workspace. VandLabs links it when your website is set up; until then the AI answers from the notes below.</Notice> : null}
           </div>
         ) : null}

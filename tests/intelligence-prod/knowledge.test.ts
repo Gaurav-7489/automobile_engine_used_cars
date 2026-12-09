@@ -165,6 +165,23 @@ test("a clean listing is ready to add; adding it records the stock number and it
   } finally { await h.close(); }
 });
 
+test("a site without sitemap.xml is still read by following its links; a robots.txt that blocks us says so", async () => {
+  const { h, p } = await setup();
+  try {
+    const noSitemap = Object.fromEntries(Object.entries(SITE_PAGES).filter(([u]) => !u.endsWith("sitemap.xml")));
+    noSitemap[`${SITE}/`] = SITE_PAGES[`${SITE}/`].replace("</main>", '<a href="/visit">Visit us</a> <a href="/collection/2021-hyundai-creta-v-1">Creta</a></main>');
+    const r = await refreshKnowledge(p.tenantId, fakeFetch(noSitemap), undefined, PUBLIC);
+    assert.equal(r.status, "ok", "the front page's links are followed");
+    assert.match((await searchKnowledge(p.tenantId, "sunday timings"))[0]?.text ?? "", /Sundays by appointment/);
+    assert.equal((await knowledgeStatus(p.tenantId)).listings.review.length, 1, "the car linked from the site is still checked");
+
+    const blocked = { ...noSitemap, [`${SITE}/robots.txt`]: "User-agent: *\nDisallow: /" };
+    const off = await refreshKnowledge(p.tenantId, fakeFetch(blocked), undefined, PUBLIC);
+    assert.equal(off.status, "failed");
+    assert.match(off.error ?? "", /robots\.txt stops VandLabs.*VandLabsReader/, "the dealer is told what to change");
+  } finally { await h.close(); }
+});
+
 test("owner notes: validated, searchable, editable, deletable, and never cross dealerships", async () => {
   const { h, p, other } = await setup();
   try {

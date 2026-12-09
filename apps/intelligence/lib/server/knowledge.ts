@@ -1,6 +1,6 @@
 import { plain, tenantTx, type SqlClient } from "./db";
 import { checkListing, type ListingDetails } from "./listing-check";
-import { fetchPage, robotsAllows, systemResolver, type Resolver } from "./site-reader";
+import { fetchPage, robotsAllows, sameHostLinks, systemResolver, type Resolver } from "./site-reader";
 import { siteOrigin } from "./website-connect";
 
 /**
@@ -198,41 +198,86 @@ export async function refreshKnowledge(tenantId: string, fetcher: Fetcher = fetc
   const allowed = (url: string) => { const u = new URL(url); return robotsAllows(robotsText, u.pathname + u.search); };
 
   const sitemap = await getXml(new URL("/sitemap.xml", origin), reach);
-  const locs = sitemap ? sitemapLocs(sitemap, origin) : { pages: [], cars: [] };
-  const pageUrls = [...locs.pages];
-  if (!pageUrls.includes(`${origin}/`)) pageUrls.unshift(`${origin}/`);
+  const fromSitemap = sitemap ? sitemapLocs(sitemap, origin) : null;
+  const usingSitemap = fromSitemap !== null && fromSitemap.pages.length + fromSitemap.cars.length > 0;
+  const home = `${origin}/`;
 
   const timedOut = () => Date.now() > deadline;
   const slow = () => record({ status: "failed", pages: 0, passages: 0, error: "The website was too slow to read in time" });
+
+  // Each page is fetched once and kept for this run. Requests are one at a time with a pause, as the reader rules require.
+  const cache = new Map<string, { url: string; body: string } | null>();
+  let requests = 0;
+  let blockedByRobots = 0;
+  const load = async (url: string): Promise<{ url: string; body: string } | null> => {
+    if (cache.has(url)) return cache.get(url) ?? null;
+    if (!allowed(url)) { blockedByRobots++; cache.set(url, null); return null; }
+    if (requests++ > 0) await sleep(PAUSE_MS);
+    const got = await fetchPage(new URL(url), opts);
+    const value = "body" in got ? { url: got.url.toString(), body: got.body } : null;
+    cache.set(url, value);
+    return value;
+  };
+
+  let pageUrls: string[];
+  let carUrls: string[];
+  if (usingSitemap) {
+    pageUrls = [...fromSitemap!.pages];
+    if (!pageUrls.includes(home)) pageUrls.unshift(home);
+    carUrls = fromSitemap!.cars;
+  } else {
+    // No usable sitemap: follow the links from the front page, two levels deep, so a site without one still works.
+    pageUrls = [];
+    carUrls = [];
+    const queue: { url: string; depth: number }[] = [{ url: home, depth: 0 }];
+    const visited = new Set<string>([home]);
+    while (queue.length && pageUrls.length < MAX_PAGES && carUrls.length < MAX_LISTINGS) {
+      if (timedOut()) return slow();
+      const { url, depth } = queue.shift()!;
+      const page = await load(url);
+      if (!page) continue;
+      const path = new URL(page.url).pathname;
+      if (/^\/collection\/[^/]+/.test(path)) { carUrls.push(page.url); continue; }
+      pageUrls.push(page.url);
+      if (depth >= 2) continue;
+      for (const link of sameHostLinks(page.body, new URL(page.url))) {
+        const key = link.toString();
+        if (visited.has(key) || link.origin !== origin || /^\/(api|connect|shortlist)(\/|$)/.test(link.pathname)) continue;
+        visited.add(key);
+        queue.push({ url: key, depth: depth + 1 });
+      }
+    }
+  }
+
   const rows: { url: string; title: string; content: string; position: number }[] = [];
   let pages = 0;
-  // One page at a time with a pause, as the reader rules require. A slow site stops at the deadline and keeps its previous notes.
-  for (const [index, url] of pageUrls.slice(0, MAX_PAGES).entries()) {
+  for (const url of pageUrls.slice(0, MAX_PAGES)) {
     if (timedOut()) return slow();
-    if (index > 0) await sleep(PAUSE_MS);
-    if (!allowed(url)) continue;
-    const got = await fetchPage(new URL(url), opts);
-    if (!("body" in got)) continue;
-    const { title, text } = pageText(got.body);
+    const page = await load(url);
+    if (!page) continue;
+    const { title, text } = pageText(page.body);
     const passages = toPassages(title, text);
     if (!passages.length) continue;
     pages++;
-    passages.forEach((content, position) => rows.push({ url: got.url.toString(), title: title || got.url.pathname, content, position }));
+    passages.forEach((content, position) => rows.push({ url: page.url, title: title || new URL(page.url).pathname, content, position }));
   }
-  if (!pages) return record({ status: "failed", pages: 0, passages: 0, error: sitemap ? "No readable pages" : "The website could not be read" });
+  if (!pages) {
+    const error = blockedByRobots > 0
+      ? "robots.txt stops VandLabs from reading this site. Allow “VandLabsReader” to read the pages you want the AI to use, then press Read now."
+      : cache.size === 0 || [...cache.values()].every((v) => v === null) ? "The website could not be opened. Check that the address is right and the site is online." : "No readable pages";
+    return record({ status: "failed", pages: 0, passages: 0, error });
+  }
 
   // Car detail pages go to the listings review only. Their text never becomes a note.
   const listings: { url: string; title: string; details: ListingDetails; reasons: string[] }[] = [];
-  let carsComplete = sitemap !== null && locs.cars.length <= MAX_LISTINGS;
-  for (const url of locs.cars.slice(0, MAX_LISTINGS)) {
+  let carsComplete = usingSitemap && carUrls.length <= MAX_LISTINGS;
+  for (const url of carUrls.slice(0, MAX_LISTINGS)) {
     if (timedOut()) { carsComplete = false; break; }
-    await sleep(PAUSE_MS);
-    if (!allowed(url)) { carsComplete = false; continue; }
-    const got = await fetchPage(new URL(url), opts);
-    if (!("body" in got)) { carsComplete = false; continue; }
-    const { title, text } = pageText(got.body);
-    const check = checkListing(title, text, got.url.toString());
-    listings.push({ url: got.url.toString(), title, details: check.details, reasons: check.reasons });
+    const page = await load(url);
+    if (!page) { carsComplete = false; continue; }
+    const { title, text } = pageText(page.body);
+    const check = checkListing(title, text, page.url);
+    listings.push({ url: page.url, title, details: check.details, reasons: check.reasons });
   }
 
   await tenantTx(tenant, async (c) => {
