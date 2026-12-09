@@ -151,7 +151,7 @@ export function Tabs<T extends string>({ tabs, value, onChange, label, idPrefix 
   );
 }
 
-export function PageHead({ title, lead, actions, children }: { title: string; lead?: ReactNode; actions?: ReactNode; children?: ReactNode }) {
+export function PageHead({ title, lead, actions, children }: { title: ReactNode; lead?: ReactNode; actions?: ReactNode; children?: ReactNode }) {
   return (
     <div className="page-head">
       <div style={{ minWidth: 0 }}>

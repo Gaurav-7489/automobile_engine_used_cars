@@ -20,7 +20,9 @@ for (const [name, slug] of Object.entries(map)) {
   const svg = fs.readFileSync(f, 'utf8');
   const d = [...svg.matchAll(/<path d="([^"]+)"/g)].map((m) => m[1]);
   const hex = (svg.match(/<svg[^>]*>/) || [''])[0];
-  out[name] = { d };
+  // Round coordinates to two decimals: invisible at 24 units, and it keeps the bundle small.
+  const round = (x) => x.replace(/-?\d+\.\d+/g, (n) => String(Number(Number(n).toFixed(2))));
+  out[name] = { d: d.map(round) };
 }
 const body = `/**
  * Maker logos for the car makes the app knows, from Simple Icons (CC0). Each logo is a single-colour mark drawn in the tile

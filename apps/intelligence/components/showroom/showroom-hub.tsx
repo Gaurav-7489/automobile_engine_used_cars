@@ -8,6 +8,7 @@ import { formatMoney } from "@/lib/format";
 import { useRemote } from "../use-remote";
 import { useToast } from "../toast";
 import { Badge, Button, EmptyState, ErrorPanel, Kpi, Notice, PageHead, PanelSkeleton } from "../ui";
+import { BrandMark } from "../brand-mark";
 import { useScopedHref, useWorkspace } from "../workspace";
 
 type Data = { tenantId: string; live: number; notLive: number; pending: Vehicle[]; enquiries30d: number; enquiries7d: number };
@@ -97,7 +98,7 @@ export function ShowroomHub() {
                   const need = missing(v);
                   return (
                     <li key={v.id}>
-                      <div><Link className="row-title" href={href(`/app/inventory/${v.id}`)}>{v.year} {v.make} {v.model}</Link><div className="meta">{v.id} · {formatMoney(v.asking)}</div></div>
+                      <div><Link className="row-title" href={href(`/app/inventory/${v.id}`)}><BrandMark name={v.make} size={20} /> {v.year} {v.make} {v.model}</Link><div className="meta">{v.id} · {formatMoney(v.asking)}</div></div>
                       {need.length ? <Badge tone="warn">Needs {need.join(" and ")}</Badge> : can("inventory.transition") ? <Button size="sm" onClick={() => publish([v.id])}>Publish</Button> : <Badge tone="neutral">Ready</Badge>}
                     </li>
                   );

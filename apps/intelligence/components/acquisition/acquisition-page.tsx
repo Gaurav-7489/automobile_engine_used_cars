@@ -5,6 +5,7 @@ import type { AcquisitionReport } from "@vandlabs/contracts";
 import { call } from "../admin/shared";
 import { RemotePanel } from "../panel";
 import { Badge, Button, EmptyState, FormSummary, Notice, PageHead, SelectField, TextField } from "../ui";
+import { BrandMark } from "../brand-mark";
 import { useRemote } from "../use-remote";
 import type { AcquisitionOverview } from "@/lib/server/acquisition-store";
 import { formatShortDateTime } from "@/lib/format";
@@ -80,7 +81,7 @@ export function AcquisitionPage() {
                 {!report.options.length ? <EmptyState title="Nothing fits these constraints">Change the budget, reserve, radius or strategy, or ask VandLabs to connect a feed with suitable stock.</EmptyState> : report.options.map((option, i) => (
                   <article key={option.cars.map((c) => c.id).join("+")} className="card stack-sm">
                     <p className="meta">{i === 0 ? "Top fit for your objective" : `Alternative ${i}`}{report.demo ? " (fictional example)" : ""}</p>
-                    <h3 className="h3">{option.cars.map((c) => `${c.year} ${c.make} ${c.model}`).join(" + ")}</h3>
+                    <h3 className="h3 acq-cars">{option.cars.map((c, j) => <span key={c.id} className="acq-car">{j > 0 ? <span className="acq-plus" aria-hidden="true">+</span> : null}<BrandMark name={c.make} size={24} />{`${c.year} ${c.make} ${c.model}`}</span>)}</h3>
                     {option.cars.map((car) => <p key={car.id} className="meta">{car.city}, {car.state} · {car.distanceKm.toFixed(0)} km straight-line / {car.fuel} · {car.odometerKm.toLocaleString("en-IN")} km. Purchase {money(car.purchasePrice)}, preparation {money(car.preparationCost)}, transfer {money(car.transferFees)}, transport {money(car.transportEstimate)}. Customer annual fuel {money(car.annualFuelEstimate)}. Source {car.sourceId}, observed {car.observedAt.slice(0, 10)}.</p>)}
                     <dl className="kv">
                       <dt>Landed plus holding</dt><dd>{money(option.landedCost)}</dd>

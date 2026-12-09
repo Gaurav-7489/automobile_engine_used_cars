@@ -12,6 +12,7 @@ import { Drawer } from "../overlay";
 import { RemotePanel } from "../panel";
 import { useRemote } from "../use-remote";
 import { Badge, Button, EmptyState, InfoTip, Kpi } from "../ui";
+import { BrandMark } from "../brand-mark";
 import { FollowUps } from "./follow-ups";
 import { Icon } from "../icons";
 import dynamic from "next/dynamic";
@@ -56,7 +57,7 @@ export function OverviewPage() {
   };
   const recordLabel = (a: Alert) => {
     const v = state.vehicles.find((x) => x.id === a.recordRef);
-    if (v) return { title: `${v.year} ${v.make} ${v.model}`, sub: `${v.id} · ${v.status === "preparation" ? "In preparation" : v.status[0].toUpperCase() + v.status.slice(1)}` };
+    if (v) return { mark: <BrandMark name={v.make} size={20} />, title: `${v.year} ${v.make} ${v.model}`, sub: `${v.id} · ${v.status === "preparation" ? "In preparation" : v.status[0].toUpperCase() + v.status.slice(1)}` };
     const l = state.leads.find((x) => x.id === a.recordRef);
     if (l) return { title: l.name, sub: `${l.id} · ${l.vehicleId ?? "No car chosen"} · ${l.source}` };
     return { title: a.recordRef, sub: a.type };
@@ -110,7 +111,7 @@ export function OverviewPage() {
                   <li key={a.id} className={`pa-item ${tone}`}>
                     <span className="pa-ico" aria-hidden="true"><Icon name={a.type === "Pricing" ? "tag" : a.type === "Leads" ? "users" : a.type === "Integration" ? "link" : "alert"} size={18} /></span>
                     <div className="pa-body">
-                      <div className="pa-top"><span className="row-title">{rec.title}</span><Badge tone={tone}>{a.severity}</Badge></div>
+                      <div className="pa-top"><span className="row-title">{rec.mark ?? null}{rec.title}</span><Badge tone={tone}>{a.severity}</Badge></div>
                       <p className="pa-reason">{a.trigger}</p>
                       <span className="meta">{rec.sub} · {due === "No date" ? "No due date" : `Due ${due}`} · {a.owner}</span>
                     </div>

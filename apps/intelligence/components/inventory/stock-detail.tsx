@@ -11,6 +11,7 @@ import { SNAPSHOT_AT } from "@/lib/time";
 import { valuationFor } from "@/lib/valuation";
 import { Panel } from "../panel";
 import { Badge, Button, EmptyState, ErrorPanel, PageHead, PanelSkeleton } from "../ui";
+import { BrandMark } from "../brand-mark";
 import { useRemote } from "../use-remote";
 import type { Lead, Sale, Vehicle } from "@/lib/domain";
 import { VehicleArt } from "../vehicle-art";
@@ -44,7 +45,7 @@ export function StockDetail({ id }: { id: string }) {
 
   return (
     <div className="page">
-      <PageHead title={`${vehicle.make} ${vehicle.model} ${vehicle.variant}`} actions={<>
+      <PageHead title={<span className="page-title-mark"><BrandMark name={vehicle.make} size={36} />{`${vehicle.make} ${vehicle.model} ${vehicle.variant}`}</span>} actions={<>
         {can("inventory.edit") && vehicle.status !== "sold" && vehicle.status !== "archived" ? <Button onClick={() => setEdit(true)}>Edit</Button> : null}
         {state.live && vehicle.channels.includes("Owned site") && (vehicle.status === "available" || vehicle.status === "reserved") ? <a className="btn" href={`/l/${state.tenant.id}/${encodeURIComponent(vehicle.id.toLowerCase())}`} target="_blank" rel="noopener noreferrer">Public page</a> : null}
         {vehicle.status === "available" && can("price.view") ? <Link className="btn btn-primary" href={href("/app/pricing", { vehicle: vehicle.id })}>Review price</Link> : null}

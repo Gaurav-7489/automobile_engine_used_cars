@@ -23,11 +23,11 @@
 :root:not([data-theme="dark"]) {
   color-scheme: light;
   --canvas: #f6f5ee; --surface: #ffffff; --raised: #fbfaf5; --rail: #efede4; --border: #e4e1d5; --field-border: #d2cdbf;
-  --text: #211a1a; --muted: #6b665e; --placeholder: #a39e93; --accent: #2c2c2c; --accent-strong: #000000; --accent-subtle: #ebe9e0; --accent-ink: #f6f5ee;
+  --text: #211a1a; --muted: #6b665e; --placeholder: #766f63; --accent: #2c2c2c; --accent-strong: #000000; --accent-subtle: #ebe9e0; --accent-ink: #f6f5ee;
   --chrome-1: #2c2c2c; --chrome-2: #4a4641; --chrome-3: #c99a2e; --chrome-4: #f3cf5c;
   --chrome: linear-gradient(100deg, var(--chrome-1) 0%, var(--chrome-2) 55%, var(--chrome-3) 85%, var(--chrome-4) 100%);
   --brand-grad: linear-gradient(120deg, #2c2c2c 0%, #211a1a 60%, #3a3530 100%); --brand-ink: #f6f5ee; --brand-a: #2c2c2c; --brand-b: #f3cf5c;
-  --lime: #2f7d5b; --lime-ink: #ffffff; --coral: #b3343f; --sky: #2e6f95; --sun: #c98a12; --warning: #8a5a00; --danger: #b3343f; --info: #2e6f95;
+  --lime: #2f7d5b; --lime-ink: #ffffff; --coral: #b3343f; --sky: #2e6f95; --sun: #94670a; --warning: #8a5a00; --danger: #b3343f; --info: #2e6f95;
   --stripe: transparent; --pin-stripe: #ffffff; --skeleton-hi: #ffffff; --scrim: rgba(33, 26, 26, 0.4); --brand-panel: #efede4; --range: #d9d5c6;
   --sh-1: 0 1px 2px rgba(40, 34, 24, 0.06), 0 1px 1px rgba(40, 34, 24, 0.03);
   --sh-2: 0 22px 40px -24px rgba(50, 40, 25, 0.28), 0 4px 10px -4px rgba(50, 40, 25, 0.08);
@@ -37,7 +37,7 @@
   --hero-grad: radial-gradient(60% 80% at 0% 0%, #4a4641 0%, transparent 60%), radial-gradient(50% 70% at 100% 10%, #f3cf5c 0%, transparent 58%), linear-gradient(120deg, #2c2c2c, #211a1a 60%, #3a3530);
   --canvas-art: radial-gradient(50vmax 32vmax at 0% -6%, rgba(243, 207, 92, 0.16), transparent 62%), radial-gradient(44vmax 30vmax at 100% 0%, rgba(44, 44, 44, 0.06), transparent 62%), #f6f5ee;
   /* Task tones: quiet, earthy colours, one per kind of work. Used for an icon, a badge and a top edge, never as a full fill. */
-  --t-stock: #2c2c2c; --t-leads: #b07d1f; --t-money: #2f7d5b; --t-ads: #b5552e; --t-chat: #2e6f95; --t-team: #6b4e8a; --t-alert: #b3343f; --t-wait: #c98a12;
+  --t-stock: #2c2c2c; --t-leads: #9a6b12; --t-money: #2f7d5b; --t-ads: #b5552e; --t-chat: #2e6f95; --t-team: #6b4e8a; --t-alert: #b3343f; --t-wait: #94670a;
 }
 
 /* ---- Tokens: dark (an optional night mode: warm charcoal, mustard as the single highlight) ------------------------- */
@@ -635,3 +635,12 @@ a.card:hover, button.card:hover { transform: translateY(-3px); box-shadow: var(-
 .listing-head { display: flex; align-items: center; gap: 10px; min-width: 0; }
 .summary-title { display: flex; align-items: center; gap: 10px; }
 @media (prefers-reduced-motion: reduce) { .choice-tile { transition: none; } .choice-tile:hover { transform: none; } }
+.page-title-mark { display: inline-flex; align-items: center; gap: 12px; }
+.acq-cars { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; }
+.acq-car { display: inline-flex; align-items: center; gap: 8px; }
+.acq-plus { color: var(--muted); font-weight: 500; }
+.row-title .brand-mark { vertical-align: -6px; }
+/* A title that starts with a brand mark keeps the mark level with the text, even when the title wraps. */
+.inv-gcard-title:has(> .brand-mark), .row-title:has(> .brand-mark), .pl-card-title:has(> .brand-mark), .listing-head:has(> .brand-mark), .page-title-mark { display: flex; align-items: center; gap: 8px; }
+.inv-gcard-title:has(> .brand-mark) .brand-mark, .row-title:has(> .brand-mark) .brand-mark, .pl-card-title:has(> .brand-mark) .brand-mark { flex: none; }
+.row-title:has(> .brand-mark) { display: inline-flex; }
