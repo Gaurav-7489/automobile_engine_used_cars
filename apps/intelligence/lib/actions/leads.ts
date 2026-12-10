@@ -141,6 +141,7 @@ export function scheduleAppointment(state: WorkspaceState, actor: Actor, id: str
   if (denied) return denied;
   const lead = state.leads.find((l) => l.id === id);
   if (!lead || !actor.branchIds.includes(lead.branchId)) return fail(404, "not_found", "Record not found.");
+  if (lead.stage === "Won" || lead.stage === "Lost") return fail(422, "invalid", "Reopen the lead before scheduling an appointment.");
   const fields: Record<string, string> = {};
   if (!/^\d{4}-\d{2}-\d{2}$/.test(input.date)) fields.date = "Choose a date.";
   if (!/^\d{2}:\d{2}$/.test(input.time)) fields.time = "Choose a time.";
@@ -148,14 +149,24 @@ export function scheduleAppointment(state: WorkspaceState, actor: Actor, id: str
   if (Object.keys(fields).length) return fail(422, "invalid", "Fix the highlighted fields to schedule.", { fields });
   const [y, m, d] = input.date.split("-").map(Number);
   const [hh, mm] = input.time.split(":").map(Number);
-  const at = new Date(Date.UTC(y, m - 1, d, hh, mm) - (5 * 60 + 30) * 60_000).toISOString();
+  const local = new Date(Date.UTC(y, m - 1, d, hh, mm));
+  if (local.toISOString().slice(0, 10) !== input.date || hh > 23 || mm > 59) {
+    return fail(422, "invalid", "Choose a valid date and time.");
+  }
+  const at = new Date(local.getTime() - 330 * 60_000).toISOString();
   if (new Date(at).getTime() < new Date(now()).getTime()) return fail(422, "invalid", "Choose a time in the future.", { fields: { date: "Choose a future slot." } });
   const clash = state.leads.find((l) => l.id !== id && l.appointment && l.appointment.status === "Scheduled" && l.appointment.at === at && (l.appointment.staff === input.staff || (lead.vehicleId && l.vehicleId === lead.vehicleId && input.kind === "Test drive" && l.appointment.kind === "Test drive")));
   if (clash) return fail(409, "conflict", `Conflict with ${clash.id}: the same ${clash.appointment!.staff === input.staff ? "staff member" : "vehicle"} is booked at that time.`, { fields: { time: "Choose another slot." }, latest: { conflictWith: clash.id } });
   const previous = lead.appointment;
+  const request = lead.enquiry?.type;
+  const confirmationTask = request === "test_drive" && input.kind === "Test drive" ? "Confirm the test drive"
+    : request === "visit" && input.kind === "Visit" ? "Confirm the showroom visit" : undefined;
+  const stamp = now();
+  const tasks = lead.tasks.map((task) => task.title === confirmationTask && !task.done
+    ? { ...task, done: true, doneAt: stamp, doneBy: actor.name } : task);
   const appointment = { id: previous?.id ?? `ap-${id}`, at, kind: input.kind, status: (previous ? "Rescheduled" : "Scheduled") as "Scheduled" | "Rescheduled", staff: input.staff, previousAt: previous?.at };
   const updated: Lead = {
-    ...lead, appointment: { ...appointment, status: "Scheduled" }, stage: lead.stage === "New" || lead.stage === "Contacted" || lead.stage === "Qualified" ? "Appointment" : lead.stage, version: lead.version + 1, nextAction: `${input.date.slice(8)} / ${input.time}`, nextActionAt: at,
+    ...lead, tasks, appointment: { ...appointment, status: "Scheduled" }, stage: lead.stage === "New" || lead.stage === "Contacted" || lead.stage === "Qualified" ? "Appointment" : lead.stage, version: lead.version + 1, nextAction: `${input.date.slice(8)} / ${input.time}`, nextActionAt: at,
     interactions: [{ id: `i-${id}-${lead.interactions.length + 1}`, at: now(), type: "Appointment", actor: actor.name, detail: `${input.kind} ${previous ? "rescheduled" : "scheduled"} for ${input.date} ${input.time} IST with ${input.staff}.` }, ...lead.interactions],
   };
   return ok(withAudit({ ...state, leads: state.leads.map((l) => (l.id === id ? updated : l)) }, actor, "lead.appointment", id, `${input.kind} ${input.date} ${input.time}`), { lead: updated });

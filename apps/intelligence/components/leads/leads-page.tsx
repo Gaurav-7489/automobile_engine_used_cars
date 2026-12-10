@@ -309,6 +309,10 @@ function LeadDrawer({ lead, onClose }: { lead: Lead; onClose: () => void }) {
   const contact = reveal && canSee ? lead.contactFull : lead.contactMasked;
   const elig = canMessage(lead);
   const campaign = state.campaigns.find((c) => c.id === lead.campaignId);
+  const appointmentRequest = lead.enquiry?.type === "test_drive" || lead.enquiry?.type === "visit" ? lead.enquiry : null;
+  const requestedSlot = [appointmentRequest?.requested?.date, appointmentRequest?.requested?.time].filter(Boolean).join(" · ");
+  const hasAppointment = lead.appointment?.status === "Scheduled";
+  const canSchedule = can("leads.edit") && lead.stage !== "Won" && lead.stage !== "Lost";
 
   return (
     <Drawer open onClose={onClose} size="w560" title={`${lead.name} / ${lead.id}`} description={`${lead.stage} · owner ${lead.owner} · created ${formatShortDateTime(lead.createdAt)}`}
@@ -337,7 +341,8 @@ function LeadDrawer({ lead, onClose }: { lead: Lead; onClose: () => void }) {
         {can("leads.contact") && lead.stage !== "Won" && lead.stage !== "Lost" ? <FollowUpForm lead={lead} /> : null}
       </section>
 
-      <section aria-labelledby="appt-h"><div className="spread"><h3 className="h3" id="appt-h">Appointment</h3><Button size="sm" onClick={() => setApptOpen(true)} disabled={!can("leads.edit")}>{lead.appointment && lead.appointment.status !== "Cancelled" ? "Reschedule" : "Schedule"}</Button></div>
+      <section aria-labelledby="appt-h"><div className="spread"><h3 className="h3" id="appt-h">Appointment</h3><Button size="sm" onClick={() => setApptOpen(true)} disabled={!canSchedule}>{hasAppointment ? "Reschedule" : appointmentRequest && !lead.appointment ? "Confirm request" : "Schedule"}</Button></div>
+        {appointmentRequest && !lead.appointment ? <p className="meta mt-2">{appointmentRequest.type === "visit" ? "Showroom visit requested" : "Test drive requested"}{requestedSlot ? ` · ${requestedSlot} IST` : ""}. Awaiting staff confirmation.</p> : null}
         {lead.appointment ? <><p className="mt-2">{lead.appointment.kind} · {formatDateTime(lead.appointment.at)} · {lead.appointment.staff} / <strong>{lead.appointment.status}</strong>{lead.appointment.previousAt ? ` (previous slot ${formatShortDateTime(lead.appointment.previousAt)})` : ""}{lead.appointment.cancelReason ? ` / ${lead.appointment.cancelReason}` : ""}</p>
           {lead.appointment.status !== "Cancelled" ? <div className="row-flex mt-2"><TextField label="Cancel reason" value={cancelReason} onChange={(e) => setCancelReason(e.target.value)} /><Button variant="danger" size="sm" onClick={() => { const r = run((s, a) => cancelAppointment(s, a, lead.id, cancelReason)); if (r.ok) { toast("Appointment cancelled."); setCancelReason(""); } else toast(r.fields?.reason ?? r.message, "error"); }}>Cancel appointment</Button></div> : null}</> : <p className="muted mt-2">No appointment. Times use the branch timezone (Asia/Kolkata).</p>}
       </section>
@@ -352,7 +357,7 @@ function LeadDrawer({ lead, onClose }: { lead: Lead; onClose: () => void }) {
       </section>
       <OutcomeDialog kind={outcomeOpen} onClose={() => setOutcomeOpen(null)} lead={lead} />
       <MessageDialog open={messageOpen} onClose={() => setMessageOpen(false)} lead={lead} eligibility={elig} />
-      <AppointmentDialog open={apptOpen} onClose={() => setApptOpen(false)} lead={lead} />
+      {apptOpen ? <AppointmentDialog onClose={() => setApptOpen(false)} lead={lead} /> : null}
       <Dialog open={mergeOpen} onClose={() => setMergeOpen(false)} title="Merge duplicate leads" description="Side-by-side preview. Choose the primary record. The merge is audited and reversible." size="w640" footer={<><Button onClick={() => setMergeOpen(false)}>Cancel</Button><Button variant="primary" onClick={() => { if (!duplicate) return; const r = run((s, a) => mergeLeads(s, a, duplicate.id, lead.id)); if (r.ok) toast(`Merged into ${duplicate.id}. Original ${lead.id} kept for audit.`); else toast(r.message, "error"); setMergeOpen(false); onClose(); }} disabled={!can("leads.merge")}>Keep {duplicate?.id} as primary</Button></>}>
         {duplicate ? <div className="table-wrap fit"><table className="data-table dense"><thead><tr><th>Field</th><th>{duplicate.id} (primary)</th><th>{lead.id}</th></tr></thead><tbody>{[["Name", duplicate.name, lead.name], ["Vehicle", duplicate.vehicleId ?? "Unspecified", lead.vehicleId ?? "Unspecified"], ["Source", duplicate.source, lead.source], ["Stage", duplicate.stage, lead.stage], ["Owner", duplicate.owner, lead.owner], ["Created", formatShortDateTime(duplicate.createdAt), formatShortDateTime(lead.createdAt)]].map(([f, a, b]) => <tr key={f}><td>{f}</td><td>{a}</td><td>{b}</td></tr>)}</tbody></table></div> : null}
       </Dialog>
@@ -443,18 +448,50 @@ function MessageDialog({ open, onClose, lead, eligibility }: { open: boolean; on
   );
 }
 
-function AppointmentDialog({ open, onClose, lead }: { open: boolean; onClose: () => void; lead: Lead }) {
-  const { run, state } = useWorkspace();
+function AppointmentDialog({ onClose, lead }: { onClose: () => void; lead: Lead }) {
+  const { runConfirmed, state } = useWorkspace();
   const toast = useToast();
-  const [form, setForm] = useState({ kind: "Test drive" as "Visit" | "Test drive", date: "", time: "11:00", staff: lead.owner });
+  const staff = state.team.filter((member) =>
+    member.status === "Active" && member.branchIds.includes(lead.branchId) && ["sales", "manager", "owner"].includes(member.role),
+  ).map((member) => member.name);
+  const active = lead.appointment?.status === "Scheduled" ? lead.appointment : undefined;
+  const request = !lead.appointment && (lead.enquiry?.type === "test_drive" || lead.enquiry?.type === "visit") ? lead.enquiry : undefined;
+  const [date = "", time = ""] = active
+    ? new Date(Date.parse(active.at) + 330 * 60_000).toISOString().slice(0, 16).split("T")
+    : [request?.requested?.date ?? "", request?.requested?.time ?? ""];
+  const preferredStaff = active?.staff ?? lead.owner;
+  const [form, setForm] = useState({
+    kind: active?.kind ?? (request?.type === "visit" ? "Visit" as const : "Test drive" as const),
+    date,
+    time: /^\d{2}:\d{2}$/.test(time) ? time : "",
+    staff: staff.includes(preferredStaff) ? preferredStaff : staff.length === 1 ? staff[0] : "",
+  });
   const [errors, setErrors] = useState<Record<string, string>>({});
-  useEffect(() => { if (open) { setForm({ kind: "Test drive", date: "", time: "11:00", staff: lead.owner }); setErrors({}); } }, [open, lead.owner]);
+  const [saving, setSaving] = useState(false);
+
+  async function save() {
+    const { result, confirmed } = runConfirmed((s, a) => scheduleAppointment(s, a, lead.id, form));
+    if (!result.ok) {
+      setErrors(result.fields ?? { form: result.message });
+      return;
+    }
+    setSaving(true);
+    if (state.live && !(await confirmed).saved) {
+      setErrors({ form: "The appointment could not be saved. Review the slot and try again." });
+      setSaving(false);
+      return;
+    }
+    toast("Appointment saved.");
+    onClose();
+  }
+
   return (
-    <Dialog open={open} onClose={onClose} title={lead.appointment ? "Reschedule appointment" : "Schedule appointment"} description="Branch timezone: Asia/Kolkata. Staff and vehicle conflicts are checked." footer={<><Button onClick={onClose}>Cancel</Button><Button variant="primary" onClick={() => { const r = run((s, a) => scheduleAppointment(s, a, lead.id, form)); if (!r.ok) { setErrors(r.fields ?? { form: r.message }); toast(r.message, "error"); return; } toast("Appointment saved."); onClose(); }}>Save appointment</Button></>}>
+    <Dialog open onClose={() => { if (!saving) onClose(); }} title={active ? "Reschedule appointment" : request ? "Confirm appointment request" : "Schedule appointment"} description="Times use Asia/Kolkata. Staff and vehicle conflicts are checked." footer={<><Button disabled={saving} onClick={onClose}>Cancel</Button><Button variant="primary" loading={saving} onClick={() => void save()}>{request ? "Confirm appointment" : "Save appointment"}</Button></>}>
       <FormSummary errors={errors} />
+      {request?.requested?.time && !/^\d{2}:\d{2}$/.test(request.requested.time) ? <p className="meta">Preferred time: {request.requested.time}. Select an exact time to confirm.</p> : null}
       <SelectField label="Type" value={form.kind} onChange={(e) => setForm({ ...form, kind: e.target.value as typeof form.kind })} options={["Visit", "Test drive"]} />
       <div className="form-grid"><TextField label="Date" type="date" required value={form.date} onChange={(e) => setForm({ ...form, date: e.target.value })} error={errors.date} /><TextField label="Time (IST)" type="time" required value={form.time} onChange={(e) => setForm({ ...form, time: e.target.value })} error={errors.time} /></div>
-      <SelectField label="Staff" required value={form.staff} onChange={(e) => setForm({ ...form, staff: e.target.value })} options={state.team.filter((t) => t.role === "sales" && t.status === "Active").map((t) => t.name)} />
+      <SelectField label="Staff" required value={form.staff} onChange={(e) => setForm({ ...form, staff: e.target.value })} options={staff} placeholder="Choose staff" error={errors.staff} />
     </Dialog>
   );
 }
